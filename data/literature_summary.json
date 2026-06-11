@@ -1,0 +1,40 @@
+{
+  "landscape_entries": 1100,
+  "serious_skim": 300,
+  "deep_read": 230,
+  "hostile_prior_work": 100,
+  "cluster_counts": {
+    "latent_world_models": 18,
+    "robot_video_prediction": 941,
+    "learned_contact_dynamics": 447,
+    "object_graph_physics": 14,
+    "physical_reasoning_benchmarks": 26,
+    "physics_informed_learning": 93,
+    "sim_to_real_adaptation": 943,
+    "robot_foundation_models": 110
+  },
+  "failures": [],
+  "top_titles": [
+    "Reactive planar non-prehensile manipulation with hybrid model predictive control",
+    "ADD",
+    "Manipulation by Feel: Touch-Based Control with Deep Predictive Models",
+    "VoxPoser: Composable 3D Value Maps for Robotic Manipulation with Language Models",
+    "Manipulation by Feel: Touch-Based Control with Deep Predictive Models",
+    "Robust Sampling-Based Control of Mobile Manipulators for Interaction With Articulated Objects",
+    "Integrating Large Language Models into Robotic Autonomy: A Review of Motion, Voice, and Training Pipelines",
+    "Sim-to-Real Surgical Robot Learning and Autonomous Planning for Internal Tissue Points Manipulation Using Reinforcement Learning",
+    "Object and relation centric representations for push effect prediction",
+    "Self-Supervised Sim-to-Real Adaptation for Visual Robotic Manipulation",
+    "Collaborative Multi-Robot Search and Rescue: Planning, Coordination, Perception, and Active Vision",
+    "3D-VLA: A 3D Vision-Language-Action Generative World Model",
+    "Modeling of Deformable Objects for Robotic Manipulation: A Tutorial and Review",
+    "Let's Push Things Forward: A Survey on Robot Pushing",
+    "Fast and Feature-Complete Differentiable Physics Engine for Articulated Rigid Bodies with Contact Constraints",
+    "RoboCraft: Learning to See, Simulate, and Shape Elasto-Plastic Objects with Graph Networks",
+    "Self-Supervised Learning of State Estimation for Manipulating Deformable Linear Objects",
+    "Learning Robotic Manipulation through Visual Planning and Acting",
+    "Surprisingly Robust In-Hand Manipulation: An Empirical Study",
+    "Deep Dynamics Models for Learning Dexterous Manipulation"
+  ],
+  "chosen_thesis": "Action-Cone Violation Triggers for Robot World Models"
+}

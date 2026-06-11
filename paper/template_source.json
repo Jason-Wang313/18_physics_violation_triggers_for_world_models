@@ -1,0 +1,12 @@
+{
+  "template_url": "https://github.com/ICLR/Master-Template/raw/master/iclr2026.zip",
+  "zip_path": "C:\\Users\\wangz\\robotics_60_paper_batch\\18_physics_violation_triggers_for_world_models\\data\\cache\\iclr2026.zip",
+  "copied": [
+    "._iclr2026_conference.sty",
+    "fancyhdr.sty",
+    "iclr2026_conference.bst",
+    "iclr2026_conference.sty",
+    "natbib.sty"
+  ],
+  "status": "ok"
+}
