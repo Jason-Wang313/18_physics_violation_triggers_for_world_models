@@ -1,29 +1,31 @@
 # Child Status
 
-Stage: paper compiled and copied; preparing final audit and GitHub publication
+## Current Stage
+Parent recovery complete through PDF/audit preparation; GitHub publication pending.
 
-Latest facts:
-- Literature sweep completed with 1100 entries in `docs/related_work_matrix.csv`.
-- Required docs exist: literature map, hostile prior work, novelty boundary, novelty decision, claims, reviewer attacks.
-- ACVT experiment completed and wrote `results/acvt_summary.json`, `results/episode_results.csv`, `paper/generated_results.tex`, and `paper/figures/acvt_results.pdf`.
-- Official ICLR 2026 template archive was fetched from `https://github.com/ICLR/Master-Template/raw/master/iclr2026.zip`; style files copied into `paper/`.
-- LaTeX build succeeded with `pdflatex`, `bibtex`, `pdflatex`, `pdflatex`.
-- Final PDF copied to `C:\Users\wangz\Downloads\18.pdf` with size 182427 bytes.
-- Desktop copy status is pending orchestrator copy.
+## Exact Commands Run
+- Attempt 1 created the full project pipeline, literature sweep, experiment, ICLR manuscript, and `C:\Users\wangz\Downloads\18.pdf`.
+- Attempt 2 inspected the existing artifacts, but exited 999 after an `apply_patch` context mismatch while trying to refresh `child_status.md`.
+- Parent verified `paper/main.pdf` and `C:\Users\wangz\Downloads\18.pdf` are both 182427 bytes.
+- Parent verified the LaTeX log has no fatal errors, unresolved citations, or unresolved references.
+- Parent verified GitHub authentication and confirmed the public repo did not already exist.
+- Parent wrote `docs/final_audit.md` for recovery.
 
-Commands run:
-- `python scripts/build_literature.py`
-- `python experiments/run_acvt_experiment.py`
-- `python scripts/fetch_iclr_template.py`
-- `pdflatex -interaction=nonstopmode -halt-on-error main.tex`
-- `bibtex main`
-- `pdflatex -interaction=nonstopmode -halt-on-error main.tex`
-- `pdflatex -interaction=nonstopmode -halt-on-error main.tex`
-- `Copy-Item -LiteralPath 'paper\main.pdf' -Destination 'C:\Users\wangz\Downloads\18.pdf' -Force`
+## Findings
+- Literature artifacts are complete: 1100 landscape entries, 300 serious-skim entries, 230 deep-read entries, and 100 hostile prior-work entries.
+- Runnable evidence is complete: 12000 train episodes and 4200 test episodes for the ACVT synthetic contact-boundary experiment.
+- ACVT repair lowers all-case RMSE from 0.01218 to 0.00413 and triggered-case RMSE from 0.01262 to 0.00203.
+- Final paper: `paper/main.pdf`, 182427 bytes.
+- Required PDF path: `C:\Users\wangz\Downloads\18.pdf`, 182427 bytes.
+- GitHub URL target: `https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models`.
 
-Failures:
-- none blocking
-- MiKTeX printed its standard update warning during LaTeX commands, but all build exit codes were 0.
+## Failures
+- Both orchestrator child attempts exited 999.
+- The second attempt failed on an `apply_patch` verification mismatch in `child_status.md` even though the PDF already existed.
+- Desktop copy was absent before parent recovery.
 
-Recovery steps:
-- none needed
+## Recovery Steps
+- Preserved the successful generated paper, data, code, and local commit.
+- Replaced the stale launcher-written child status with this factual parent-recovery status.
+- Added `docs/final_audit.md`.
+- Next parent action is to commit, create the public GitHub repo, push, write `data/github_push_status.json`, mark the queue row recovered-success, and run the Desktop copy script.
