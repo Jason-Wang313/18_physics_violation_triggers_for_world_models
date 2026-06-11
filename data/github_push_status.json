@@ -1,0 +1,15 @@
+{
+  "status": "parent_recovered_and_pushed",
+  "repo_url": "https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models",
+  "remote": "origin",
+  "branch": "main",
+  "pushed_recovery_commit": "9382d05f5f8fe421efeacec6796dd5ea0aad9d82",
+  "downloads_pdf": "C:/Users/wangz/Downloads/18.pdf",
+  "desktop_pdf": "C:/Users/wangz/OneDrive/Desktop/18.pdf",
+  "desktop_copy_verified": true,
+  "parent_recovery_time": "2026-06-11 15:35:00 +01:00",
+  "notes": [
+    "Both child attempts exited 999 after producing a valid PDF.",
+    "Parent recovered by adding final audit/status artifacts, creating the public GitHub repo, pushing, patching the queue row to SUCCESS, and running the Desktop copy script."
+  ]
+}

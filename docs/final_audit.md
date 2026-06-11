@@ -56,11 +56,13 @@ Workshop/revise. The mechanism and novelty boundary are clear, and the PDF/code 
 `https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models`
 
 ## 13. Desktop Copy Status
-`pending orchestrator copy`
+`copied to C:\Users\wangz\OneDrive\Desktop\18.pdf by parent recovery`
 
 ## Build and Validation Status
 - Official ICLR 2026 template source was fetched from `https://github.com/ICLR/Master-Template/raw/master/iclr2026.zip`.
 - Direct LaTeX build completed with `pdflatex`, `bibtex`, `pdflatex`, and `pdflatex`.
 - Final `paper/main.pdf` compiled successfully and was copied to `C:/Users/wangz/Downloads/18.pdf`.
 - Parent recovery verified the LaTeX log has no fatal errors, unresolved citations, or unresolved references.
-- Public GitHub publication is being completed by the parent orchestrator after the child retry failure.
+- Public GitHub publication was completed by parent recovery at `https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models`.
+- Recovery commit `9382d05f5f8fe421efeacec6796dd5ea0aad9d82` was pushed to `origin/main`.
+- Desktop copy was verified at `C:\Users\wangz\OneDrive\Desktop\18.pdf`.
