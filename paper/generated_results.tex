@@ -1,0 +1,29 @@
+\begin{table}[t]
+\centering
+\caption{Synthetic contact-boundary evidence. A smooth learned world model predicts plausible but physically unreachable spillover near contact thresholds. ACVT detects action-cone violations before execution and the local projection repair reduces transition error.}
+\label{tab:acvt}
+\begin{tabular}{lccc}
+\toprule
+Setting & World model RMSE & ACVT repair RMSE & Relative drop \\
+\midrule
+All test cases & 0.0122 & 0.0041 & 66.1\% \\
+Triggered cases & 0.0126 & 0.0020 & 83.9\% \\
+Near-miss cases & 0.0132 & 0.0018 & 86.4\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Pre-execution triage for high-error transitions. The motion-budget baseline only checks whether total predicted motion is unusually large; the penetration baseline only checks pairwise overlap. ACVT uses the action-conditioned contact cone.}
+\label{tab:triage}
+\begin{tabular}{lccc}
+\toprule
+Trigger & Precision & Recall & F1 \\
+\midrule
+ACVT & 0.358 & 0.976 & 0.524 \\
+Motion budget & 0.489 & 0.448 & 0.467 \\
+Penetration only & 0.216 & 0.073 & 0.109 \\
+\bottomrule
+\end{tabular}
+\end{table}
