@@ -147,6 +147,12 @@ def rmse(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.sqrt(np.mean((a - b) ** 2)))
 
 
+def mean_where(values: np.ndarray, mask: np.ndarray) -> float:
+    if not np.any(mask):
+        return float("nan")
+    return float(np.mean(values[mask]))
+
+
 def prf(flags: np.ndarray, positives: np.ndarray) -> dict[str, float]:
     flags = flags.astype(bool)
     positives = positives.astype(bool)
@@ -157,6 +163,97 @@ def prf(flags: np.ndarray, positives: np.ndarray) -> dict[str, float]:
     recall = tp / max(1, tp + fn)
     f1 = 2 * precision * recall / max(1e-12, precision + recall)
     return {"precision": precision, "recall": recall, "f1": f1, "tp": tp, "fp": fp, "fn": fn}
+
+
+def cfg_with(
+    cfg: ContactWorldConfig,
+    *,
+    step_scale: float | None = None,
+    min_sep: float | None = None,
+) -> ContactWorldConfig:
+    return ContactWorldConfig(
+        n_objects=cfg.n_objects,
+        min_sep=cfg.min_sep if min_sep is None else min_sep,
+        step_scale=cfg.step_scale if step_scale is None else step_scale,
+        violation_eps=cfg.violation_eps,
+        order_eps=cfg.order_eps,
+    )
+
+
+def cone_misspecification_stress(
+    test: dict[str, np.ndarray],
+    pred_next: np.ndarray,
+    true_next: np.ndarray,
+    cfg: ContactWorldConfig,
+    high_error_threshold: float,
+) -> list[dict]:
+    variants = [
+        ("exact oracle", cfg),
+        ("0.90x action reach", cfg_with(cfg, step_scale=0.90 * cfg.step_scale)),
+        ("0.75x action reach", cfg_with(cfg, step_scale=0.75 * cfg.step_scale)),
+        ("1.10x action reach", cfg_with(cfg, step_scale=1.10 * cfg.step_scale)),
+        ("1.25x action reach", cfg_with(cfg, step_scale=1.25 * cfg.step_scale)),
+        ("min separation -0.010", cfg_with(cfg, min_sep=max(1e-6, cfg.min_sep - 0.010))),
+        ("min separation +0.010", cfg_with(cfg, min_sep=cfg.min_sep + 0.010)),
+    ]
+    per_rmse = np.sqrt(np.mean((pred_next - true_next) ** 2, axis=1))
+    high_error = per_rmse >= high_error_threshold
+    hard_mask = test["hard_case"].astype(bool)
+    before_all = rmse(pred_next, true_next)
+    before_near = mean_where(per_rmse, hard_mask)
+    stress_rows: list[dict] = []
+    for label, monitor_cfg in variants:
+        repaired = np.zeros_like(pred_next)
+        flags = []
+        for i in range(test["positions"].shape[0]):
+            residual = acvt_residuals(
+                test["positions"][i],
+                pred_next[i],
+                int(test["targets"][i]),
+                int(test["directions"][i]),
+                float(test["forces"][i]),
+                monitor_cfg,
+            )
+            flags.append(bool(residual["triggered"]))
+            if residual["triggered"]:
+                repaired[i] = project_repair(
+                    test["positions"][i],
+                    pred_next[i],
+                    int(test["targets"][i]),
+                    int(test["directions"][i]),
+                    float(test["forces"][i]),
+                    monitor_cfg,
+                )
+            else:
+                repaired[i] = pred_next[i]
+        flags_np = np.asarray(flags, dtype=bool)
+        repaired_rmse = np.sqrt(np.mean((repaired - true_next) ** 2, axis=1))
+        metrics = prf(flags_np, high_error)
+        after_all = rmse(repaired, true_next)
+        after_near = mean_where(repaired_rmse, hard_mask)
+        after_triggered = mean_where(repaired_rmse, flags_np)
+        stress_rows.append(
+            {
+                "oracle": label,
+                "step_scale": monitor_cfg.step_scale,
+                "min_sep": monitor_cfg.min_sep,
+                "trigger_rate": float(np.mean(flags_np)),
+                "rmse_before_all": before_all,
+                "rmse_after_all": after_all,
+                "relative_drop_all": (before_all - after_all) / max(1e-12, before_all),
+                "rmse_before_near_miss": before_near,
+                "rmse_after_near_miss": after_near,
+                "relative_drop_near_miss": (before_near - after_near) / max(1e-12, before_near),
+                "rmse_after_triggered": after_triggered,
+                "high_error_precision": metrics["precision"],
+                "high_error_recall": metrics["recall"],
+                "high_error_f1": metrics["f1"],
+                "true_positives": metrics["tp"],
+                "false_positives": metrics["fp"],
+                "false_negatives": metrics["fn"],
+            }
+        )
+    return stress_rows
 
 
 def safe_plot(summary: dict) -> list[str]:
@@ -195,7 +292,7 @@ def safe_plot(summary: dict) -> list[str]:
     return failures
 
 
-def write_outputs(summary: dict, rows: list[dict], failures: list[str]) -> None:
+def write_outputs(summary: dict, rows: list[dict], failures: list[str], stress_rows: list[dict]) -> None:
     RESULTS.mkdir(exist_ok=True)
     PAPER.mkdir(exist_ok=True)
     (RESULTS / "acvt_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -223,7 +320,44 @@ def write_outputs(summary: dict, rows: list[dict], failures: list[str]) -> None:
         "Failures:",
     ]
     md.extend([f"- {f}" for f in failures] if failures else ["- none"])
+    if stress_rows:
+        md.extend(
+            [
+                "",
+                "## V2 Cone-Oracle Misspecification Stress",
+                "",
+                "The monitor and repair were rerun with deliberately wrong action-reach or object-separation parameters while the learned model and true test transitions stayed fixed. This quantifies the paper's core limitation: ACVT remains a useful structural residual only when the cone oracle is conservative enough for the real scene.",
+                "",
+                "| Oracle used by ACVT | Trigger rate | All-case repair RMSE | Near-miss repair RMSE | High-error F1 |",
+                "| --- | ---: | ---: | ---: | ---: |",
+            ]
+        )
+        for row in stress_rows:
+            md.append(
+                "| {oracle} | {trigger_rate:.3f} | {rmse_after_all:.5f} | {rmse_after_near_miss:.5f} | {high_error_f1:.3f} |".format(
+                    **row
+                )
+            )
     (RESULTS / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+
+    if stress_rows:
+        stress_fieldnames = list(stress_rows[0].keys())
+        with (RESULTS / "cone_misspecification_stress.csv").open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=stress_fieldnames)
+            writer.writeheader()
+            writer.writerows(stress_rows)
+        table_lines = [
+            r"\begin{tabular}{lcccc}",
+            r"\toprule",
+            r"Oracle used by ACVT & Trigger rate & All RMSE & Near-miss RMSE & F1 \\",
+            r"\midrule",
+        ]
+        for row in stress_rows:
+            table_lines.append(
+                f"{row['oracle']} & {row['trigger_rate']:.3f} & {row['rmse_after_all']:.4f} & {row['rmse_after_near_miss']:.4f} & {row['high_error_f1']:.3f} \\\\"
+            )
+        table_lines.extend([r"\bottomrule", r"\end{tabular}"])
+        (RESULTS / "cone_misspecification_table.tex").write_text("\n".join(table_lines) + "\n", encoding="utf-8")
 
     tex = r"""
 \begin{table}[t]
@@ -409,8 +543,10 @@ def main() -> int:
         "acvt_false_positives": acvt_metrics["fp"],
         "acvt_false_negatives": acvt_metrics["fn"],
     }
+    stress_rows = cone_misspecification_stress(test, pred_next, true_next, cfg, high_error_threshold)
+    summary["cone_misspecification_stress"] = stress_rows
     failures.extend(safe_plot(summary))
-    write_outputs(summary, rows, failures)
+    write_outputs(summary, rows, failures, stress_rows)
     write_status("ACVT experiment complete", failures)
     print(json.dumps(summary, indent=2))
     return 0

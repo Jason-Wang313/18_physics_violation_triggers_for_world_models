@@ -20,8 +20,12 @@
 
 \maketitle
 
+\noindent\textbf{Submission-hardening version: v2.}
+This revision adds an action-cone misspecification stress test that reruns the trigger and repair with deliberately wrong reach and object-separation parameters.
+
 \begin{abstract}
 Robot world models are commonly judged by prediction error, rollout reward, uncertainty, or generic physical plausibility.  These quantities can miss a more operational failure: a model may predict that a robot action changes objects that the action could not physically have affected.  We propose an action-cone violation trigger (ACVT), a pre-execution test for learned action models.  Given a state and candidate action, ACVT constructs the contact/reachability conduit through which effects may propagate, checks whether the model's predicted transition changes variables outside that conduit or violates unilateral order constraints, and emits a local repair target when it fires.  The contribution is not a bigger model, more data, or a benchmark-only claim; it is a change in the monitored object from global prediction quality to action-conditioned physical causality.  In a small contact-pushing experiment, a smooth learned dynamics model makes visually plausible near-contact mistakes.  ACVT catches most high-error transitions before execution and a conservative projection repair reduces transition RMSE by 66.1\% overall and 83.9\% on triggered cases.  The evidence is deliberately narrow, but it supports a falsifiable thesis: robot world-model repair should be triggered by violated action conduits, not only by scalar uncertainty or rollout error.
+ A v2 misspecification stress makes the core assumption explicit: when the action reach is over-broadened by 25\%, high-error F1 falls from 0.524 to 0.357 and near-miss repair RMSE rises from 0.0018 to 0.0103.
 \end{abstract}
 
 \section{Introduction}
@@ -85,6 +89,13 @@ The motion-budget baseline triggers when total predicted motion is too large for
 
 \input{generated_results}
 
+\begin{table}[t]
+\centering
+\caption{V2 action-cone misspecification stress.  The learned world model and test transitions are fixed; only the cone used by ACVT changes.  Smaller, conservative cones keep or improve RMSE in this toy setting because they over-trigger and remove spillover.  Over-broad cones are the important failure mode: they include unreachable objects, suppress violations, and leave more near-miss error unrepaired.}
+\label{tab:cone-stress}
+\input{../results/cone_misspecification_table}
+\end{table}
+
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.78\linewidth]{figures/acvt_results.pdf}
@@ -95,12 +106,14 @@ The motion-budget baseline triggers when total predicted motion is too large for
 \paragraph{Results.}
 The learned model's all-test RMSE is low in absolute terms, but many errors are action-breaking: small outside-cone displacements imply that the planner can believe a push affects an object it cannot reach.  ACVT triggers conservatively on 81.8\% of test cases.  Against a high-error label, it has lower precision than the motion-budget baseline but much higher recall; this is the intended behavior for a repair trigger that should catch near-contact discontinuities before execution.  More importantly, the triggered repair substantially improves transition accuracy: RMSE drops by 83.9\% on triggered cases and 86.4\% on near-miss cases.
 
+Table~\ref{tab:cone-stress} stress-tests the cone oracle rather than the learned model.  Under-estimating action reach by 10--25\% is conservative in this environment: the monitor fires more often and the projection removes more spillover.  Over-estimating reach is harmful.  At 1.25$\times$ action reach, the trigger rate falls from 81.8\% to 43.0\%, high-error F1 falls from 0.524 to 0.357, and near-miss repair RMSE rises from 0.0018 to 0.0103.  Inflating the minimum separation by 0.010 likewise weakens the result, raising all-case repair RMSE from 0.0041 to 0.0080.  ACVT is therefore not a geometry-free verifier: it needs a cone estimate that does not hide unreachable objects inside the admissible set.
+
 \paragraph{Interpretation.}
 The experiment demonstrates that the broken assumption matters.  Prediction error alone identifies the problem only after ground truth is known.  A motion budget sees some large mistakes but misses many local spillovers.  Penetration checks catch overlap but not remote causal leakage.  ACVT detects the specific violation before execution because it asks whether the action could have caused each predicted change.
 
 \section{Limitations}
 
-ACVT requires an action-cone oracle.  In the toy experiment this is exact; on real robots it must come from geometry, contact estimation, tactile sensing, or learned perception, and errors in that module can make the trigger unsound.  The current repair is a projection, not a learned model update.  The evidence is synthetic and one-dimensional, so the proper readiness judgment is not conference submission without additional experiments.  A stronger paper would test ACVT in a 2D or 3D manipulation simulator, compare against ensemble uncertainty and learned constraint models, and show that triggered repair improves planning success rather than only transition RMSE.
+ACVT requires an action-cone oracle.  In the toy experiment this is exact; on real robots it must come from geometry, contact estimation, tactile sensing, or learned perception, and errors in that module can make the trigger unsound.  The v2 misspecification stress quantifies this dependence: broadening the action reach can make the cone permissive enough that the relevant violations no longer fire.  The current repair is a projection, not a learned model update.  The evidence is synthetic and one-dimensional, so the proper readiness judgment is not conference submission without additional experiments.  A stronger paper would test ACVT in a 2D or 3D manipulation simulator, compare against ensemble uncertainty and learned constraint models, and show that triggered repair improves planning success rather than only transition RMSE.
 
 \section{Conclusion}
 

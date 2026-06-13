@@ -39,6 +39,7 @@ The compiled paper is `paper/main.pdf`. The batch-required copy is
 - `experiments/run_acvt_experiment.py`: runnable evidence.
 - `src/acvt.py`: action cone, trigger, and repair implementation.
 - `results/acvt_summary.json`: experiment metrics.
+- `results/cone_misspecification_stress.csv`: v2 cone-oracle sensitivity stress.
 - `paper/main.tex`: anonymous ICLR-style paper.
 
 ## Result Snapshot
@@ -47,6 +48,10 @@ The synthetic contact-boundary experiment trains a smooth ridge world model on
 12,000 transitions and evaluates 4,200 test transitions. ACVT triggers
 conservatively, catches most high-error near-contact cases, and reduces
 transition RMSE by 66.1% overall and 83.9% on triggered cases.
+
+The v2 hardening run also perturbs the action-cone oracle. Over-broad action
+reach is the main failure mode: at 1.25x reach, high-error F1 drops from 0.524
+to 0.357 and near-miss repair RMSE rises from 0.0018 to 0.0103.
 
 ## Scope
 
