@@ -15,3 +15,17 @@ A ridge-regression world model is trained on 1D contact-push transitions. Test c
 
 Failures:
 - none
+
+## V2 Cone-Oracle Misspecification Stress
+
+The monitor and repair were rerun with deliberately wrong action-reach or object-separation parameters while the learned model and true test transitions stayed fixed. This quantifies the paper's core limitation: ACVT remains a useful structural residual only when the cone oracle is conservative enough for the real scene.
+
+| Oracle used by ACVT | Trigger rate | All-case repair RMSE | Near-miss repair RMSE | High-error F1 |
+| --- | ---: | ---: | ---: | ---: |
+| exact oracle | 0.818 | 0.00413 | 0.00179 | 0.524 |
+| 0.90x action reach | 0.834 | 0.00373 | 0.00179 | 0.528 |
+| 0.75x action reach | 0.850 | 0.00337 | 0.00179 | 0.522 |
+| 1.10x action reach | 0.690 | 0.00694 | 0.00486 | 0.452 |
+| 1.25x action reach | 0.430 | 0.00997 | 0.01031 | 0.357 |
+| min separation -0.010 | 0.810 | 0.00407 | 0.00178 | 0.539 |
+| min separation +0.010 | 0.693 | 0.00801 | 0.00555 | 0.439 |

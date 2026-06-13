@@ -38,16 +38,18 @@ Unsupported formal claims: no general 3D manipulation safety proof, no full cont
 - All-case RMSE drops from 0.01218 to 0.00413 after repair.
 - Triggered-case RMSE drops from 0.01262 to 0.00203 after repair.
 - High-error F1 is 0.524 for ACVT versus 0.467 for a motion-budget baseline and 0.109 for a penetration-only baseline.
+- V2 cone-oracle stress documents the geometry assumption: a 1.25x over-broad action reach lowers high-error F1 to 0.357 and raises near-miss repair RMSE to 0.01031.
 
 ## 9. Biggest Weaknesses
 - The experiment is synthetic and one-dimensional.
 - No real-robot validation is included.
 - The trigger assumes usable contact/reachability geometry.
+- Over-broad or otherwise wrong action cones can hide the exact violations ACVT is meant to catch.
 - Projection repair is conservative and can hide deeper model errors if used without data acquisition.
 - The literature sweep is broad and adversarial, but mostly metadata/abstract based.
 
 ## 10. Paper-Readiness Judgment
-Workshop/revise. The mechanism and novelty boundary are clear, and the PDF/code artifacts are complete, but main-track strength would require a real-robot or higher-fidelity 3D manipulation study.
+Workshop-only / strong-revise. The mechanism and novelty boundary are clear, the v2 stress gives an honest failure boundary, and the PDF/code artifacts are complete, but main-track strength would require a real-robot or higher-fidelity 3D manipulation study.
 
 ## 11. Exact Downloads PDF Path
 `C:/Users/wangz/Downloads/18.pdf`
@@ -56,13 +58,15 @@ Workshop/revise. The mechanism and novelty boundary are clear, and the PDF/code 
 `https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models`
 
 ## 13. Desktop Copy Status
-`copied to C:\Users\wangz\OneDrive\Desktop\18.pdf by parent recovery`
+Absent after v2 hardening cleanup. The canonical PDF is only `C:/Users/wangz/Downloads/18.pdf`.
 
 ## Build and Validation Status
 - Official ICLR 2026 template source was fetched from `https://github.com/ICLR/Master-Template/raw/master/iclr2026.zip`.
 - Direct LaTeX build completed with `pdflatex`, `bibtex`, `pdflatex`, and `pdflatex`.
-- Final `paper/main.pdf` compiled successfully and was copied to `C:/Users/wangz/Downloads/18.pdf`.
-- Parent recovery verified the LaTeX log has no fatal errors, unresolved citations, or unresolved references.
+- Final v2 PDF compiled successfully, was copied to `C:/Users/wangz/Downloads/18.pdf`, and is 186,172 bytes.
+- V2 validation verified the LaTeX log has no fatal errors, unresolved citations, or unresolved references.
+- PDF text extraction verified the visible `Submission-hardening version: v2` note and the cone-misspecification stress table.
+- Tracked `paper/main.pdf` was removed after the canonical Downloads copy was verified.
 - Public GitHub publication was completed by parent recovery at `https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models`.
 - Recovery commit `9382d05f5f8fe421efeacec6796dd5ea0aad9d82` was pushed to `origin/main`.
-- Desktop copy was verified at `C:\Users\wangz\OneDrive\Desktop\18.pdf`.
+- Submission-hardening v2 is committed and pushed on `origin/main`.
