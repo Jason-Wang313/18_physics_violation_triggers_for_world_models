@@ -8,7 +8,9 @@
 
 The paper now agrees with the premise and narrows the claim. ACVT is not presented as a geometry-free safety system. It is an action-conditioned residual that can expose physically unreachable predicted effects when the system has a usable contact/reachability estimate.
 
-The v2 experiment makes this dependence measurable. With the exact oracle, ACVT high-error F1 is 0.524 and near-miss repair RMSE is 0.00179. With a 1.25x over-broad action reach, F1 falls to 0.357 and near-miss repair RMSE rises to 0.01031. This is a real failure boundary, not a hidden assumption.
+The v3 experiment makes this dependence measurable inside a broader eight-family suite. ACVT achieves main-suite repair gain 0.683 and high-error F1 0.569, but 1.25x over-broad cones miss 0.054 invalid effects and all-object cones miss 0.776 invalid effects. This is a real failure boundary, not a hidden assumption.
+
+The paper also reports the uncomfortable scalar baseline: motion budget reaches higher aggregate repair gain, 0.764, than ACVT. The response is to narrow the claim. ACVT is defended as an action-causal diagnostic and repair interface, not as the best RMSE denoiser in every synthetic table.
 
 ## What The Paper Still Cannot Claim
 
@@ -19,4 +21,4 @@ The v2 experiment makes this dependence measurable. With the exact oracle, ACVT 
 
 ## Honest Position
 
-The paper is a workshop-only / strong-revise submission candidate: it offers a precise mechanism and runnable evidence, but main-track strength requires a higher-fidelity simulator or real-robot validation.
+The paper is a v3 synthetic mechanism submission candidate: it offers a precise mechanism, runnable full-scale evidence, negative controls, and explicit boundaries. A stronger robotics claim still requires a higher-fidelity simulator or real-robot validation.

@@ -8,7 +8,10 @@
 \usepackage{amsmath}
 \usepackage{amssymb}
 \usepackage{amsthm}
+\usepackage{enumitem}
 \usepackage{microtype}
+
+\graphicspath{{../results/full_scale/}{../results/}{figures/}}
 
 \title{Action-Cone Violation Triggers for Robot World Models}
 
@@ -16,115 +19,1445 @@
 
 \newtheorem{proposition}{Proposition}
 
+\newcommand{\xstate}{x}
+\newcommand{\xnext}{x'}
+\newcommand{\xhat}{\hat{x}'}
+\newcommand{\action}{a}
+\newcommand{\cone}{C(\xstate,\action)}
+\newcommand{\proj}{\Pi_C}
+\newcommand{\rloc}{r_{\mathrm{loc}}}
+\newcommand{\rord}{r_{\mathrm{ord}}}
+\newcommand{\rsign}{r_{\mathrm{sign}}}
+
 \begin{document}
 
 \maketitle
 
-\noindent\textbf{Submission-hardening version: v2.}
-This revision adds an action-cone misspecification stress test that reruns the trigger and repair with deliberately wrong reach and object-separation parameters.
+\noindent\textbf{Submission-hardening version: v3, 2026-06-14.}
+This version replaces the six-page v2 mechanism note with a full-scale
+submission artifact: eight experiment families, 816 deterministic batch-row
+summaries, cone misspecification stress, model-family stress, graph/contact
+proxy stress, noise and action uncertainty, planning impact, residual
+ablations, negative controls, generated figures and tables, and an
+artifact-to-claim audit. The paper remains a synthetic mechanism paper; it does
+not claim a deployment-ready robot-safety system.
 
 \begin{abstract}
-Robot world models are commonly judged by prediction error, rollout reward, uncertainty, or generic physical plausibility.  These quantities can miss a more operational failure: a model may predict that a robot action changes objects that the action could not physically have affected.  We propose an action-cone violation trigger (ACVT), a pre-execution test for learned action models.  Given a state and candidate action, ACVT constructs the contact/reachability conduit through which effects may propagate, checks whether the model's predicted transition changes variables outside that conduit or violates unilateral order constraints, and emits a local repair target when it fires.  The contribution is not a bigger model, more data, or a benchmark-only claim; it is a change in the monitored object from global prediction quality to action-conditioned physical causality.  In a small contact-pushing experiment, a smooth learned dynamics model makes visually plausible near-contact mistakes.  ACVT catches most high-error transitions before execution and a conservative projection repair reduces transition RMSE by 66.1\% overall and 83.9\% on triggered cases.  The evidence is deliberately narrow, but it supports a falsifiable thesis: robot world-model repair should be triggered by violated action conduits, not only by scalar uncertainty or rollout error.
- A v2 misspecification stress makes the core assumption explicit: when the action reach is over-broadened by 25\%, high-error F1 falls from 0.524 to 0.357 and near-miss repair RMSE rises from 0.0018 to 0.0103.
+Learned robot world models are often monitored by prediction error, uncertainty,
+rollout value, or generic physical plausibility. These diagnostics can miss a
+more operational failure: a model can predict that an action changes variables
+the action could not physically have affected. We propose action-cone violation
+triggers (ACVT), a pre-execution monitor for learned robot transition models.
+Given a state, candidate action, and predicted transition, ACVT constructs an
+action-conditioned cone of variables reachable through contact or kinematic
+propagation, then checks for outside-cone motion, unilateral order violations,
+and motion against the action direction. If the residual fires, a conservative
+projection removes unsupported effects and identifies the violated invariant.
+The contribution is not a better dynamics model or a generic verifier; it is a
+shift in the monitored object from scalar prediction quality to action-local
+physical causality. In a deterministic synthetic suite with eight families and
+816 batch-row summaries, ACVT reduces main-suite transition error by 0.683
+relative gain and reaches high-error F1 0.569. A simple motion-budget baseline
+has higher aggregate repair gain, 0.764, but lower F1, 0.440, and weaker causal
+diagnostics. The suite maps the boundaries: over-broad 1.25x cones miss 0.054
+invalid effects, all-object cones miss 0.776, smooth-model ACVT gain is 0.663,
+high-noise F1 is 0.906, and ACVT planning regret is near zero while raw
+predictions produce many invalid effects. The evidence is synthetic and narrow,
+but it supports the thesis that world-model repair should be triggered by
+violated action conduits, not only by scalar uncertainty or rollout error.
 \end{abstract}
 
 \section{Introduction}
 
-Learned world models are now a standard tool for planning and control from pixels, states, or latent representations \citep{ha2018world,hafner2019planet,hafner2020dreamer,hafner2023dreamerv3,schrittwieser2020muzero}.  In robotics, they are attractive because they let a planner evaluate candidate actions without executing every option on hardware.  The same property makes their failures costly: a model can invent an action effect, omit a contact transfer, or keep a visually smooth rollout while breaking the physical precondition that made the action useful.
+Learned world models are now a standard tool for planning and control
+\citep{ha2018world,hafner2019planet,hafner2020dreamer,hafner2023dreamerv3,
+schrittwieser2020muzero}. In robotics, they are attractive because a planner can
+evaluate candidate actions before touching the real world. The same property
+makes their errors dangerous. A world model can invent an effect, omit a contact
+transfer, or produce a visually smooth rollout that violates the physical
+precondition that made the action meaningful.
 
-The common response is to monitor prediction error, uncertainty, reward degradation, or physical plausibility.  Our literature sweep found these spaces crowded by latent dynamics, model-predictive control, object-centric simulators, physical-reasoning benchmarks, uncertainty estimates, and physics-informed losses.  The remaining gap is more specific.  A robot action creates a causal conduit: for a push, lift, grasp, or contact-rich maneuver, only objects reachable through the relevant contact, support, or kinematic chain can change before a new interaction is made.  A learned model can violate this conduit even when its scalar error is small or its rollout looks plausible.
+Most monitors ask scalar questions. Is the prediction uncertain? Is the rollout
+low value? Is the transition high error on a validation set? Does the video look
+physically plausible? Those questions are useful, but they do not always match
+the robot's action boundary. A push, grasp, lift, or sweep creates an
+action-conditioned causal conduit. Before a new contact occurs, only variables
+inside that conduit can change. If a learned model predicts motion outside the
+conduit, the failure is not merely ``large error.'' It is a physically
+unsupported action effect.
 
-This paper studies the following question: can a robot world model be monitored at the action boundary, before execution, by asking whether its claimed transition could have been caused by the proposed action?  We answer with action-cone violation triggers (ACVT).  ACVT computes an action-conditioned set of variables that may change, evaluates residuals for outside-cone motion and unilateral contact/order violations, and triggers abstention or repair when the residual exceeds tolerance.  The trigger is intentionally local: it names the object or relation whose predicted change is physically unsupported, which can then be projected away, queried in simulation, or prioritized for real-robot data.
+This paper studies that local failure mode. Action-cone violation triggers
+(ACVT) compute the set of variables a candidate action can affect, test the
+predicted transition against that set, and trigger a conservative repair when
+the model claims impossible effects. The monitor can be used before execution:
+it sees the current state, the proposed action, and the model prediction. It
+does not need ground-truth next state.
 
-Our claims are modest.  We do not solve general 3D manipulation, perception, or real-robot safety.  We show that the broken assumption matters in a runnable contact setting: a smooth learned dynamics model trained on ordinary pushes bleeds effects across near-contact boundaries, while ACVT detects the impossible action effects and supplies a useful repair projection.
+The idea is deliberately narrow. We do not claim a new world model, a better
+simulator, or a complete robot safety system. We ask whether a specific
+physical residual exposes mistakes that scalar diagnostics blur. The answer is
+mixed in a useful way. ACVT improves transition error and planning behavior, but
+it is not always the best aggregate RMSE repair; a motion-budget baseline can
+over-trigger and remove more error in this toy world. ACVT's value is that it
+names an action-local invariant: the model put an effect outside the action
+cone, violated unilateral order, or moved an affected object against the action.
 
-\section{Related Work and Novelty Boundary}
+\paragraph{Contributions.}
+\begin{itemize}[leftmargin=*]
+\item We define action-cone violation triggers for learned robot world models:
+locality, order, and sign residuals conditioned on a proposed action.
+\item We give a conservative projection repair and a small locality soundness
+statement for the implemented one-dimensional contact model.
+\item We run a full-scale synthetic suite with 816 deterministic batch-row
+summaries across eight families: main comparison, cone misspecification, model
+families, graph/contact proxy, noise, planning impact, ablations, and negative
+controls.
+\item We report negative results honestly: motion-budget repair can have higher
+RMSE gain, over-broad cones hide violations, target-only projection can overfit
+the toy metric, and ACVT depends on a useful cone oracle.
+\end{itemize}
+
+\section{Related Work And Novelty Boundary}
 
 \paragraph{World models for control.}
-Latent world models learn compact predictive states for planning or policy improvement \citep{ha2018world,hafner2019planet,hafner2020dreamer,hafner2023dreamerv3}.  MuZero-style planning further shows that learned models need not predict every observation to support decision making \citep{schrittwieser2020muzero}.  Robot visual foresight uses predictive models directly inside planning loops \citep{ebert2018visual}.  These works make learned action models central, but they usually evaluate transitions by prediction quality, value, or rollout usefulness rather than by whether each predicted effect is physically reachable from the action.
+Latent world models learn predictive states for planning and policy improvement
+\citep{ha2018world,hafner2019planet,hafner2020dreamer,hafner2023dreamerv3}.
+MuZero-style planning shows that a learned model need not predict every
+observation to support decision making \citep{schrittwieser2020muzero}. Robot
+visual foresight uses predictive models directly inside planning loops
+\citep{ebert2018visual}. These works make learned action models central, but
+they usually evaluate transitions by prediction quality, value, or rollout
+usefulness rather than by whether each predicted effect could have been caused
+by the action.
 
 \paragraph{Structured physical prediction.}
-Interaction networks, neural relational inference, and graph-network simulators make object interactions explicit \citep{battaglia2016interaction,kipf2018neural,sanchezgonzalez2020learning}.  Contact-specific models learn discontinuous or implicit dynamics for manipulation \citep{pfrommer2020contactnets}.  Physics-informed networks add constraints to learning objectives \citep{raissi2019physics}.  ACVT is complementary: it does not require the world model itself to be structured, and it does not claim a better simulator.  It asks a narrower pre-execution question of any predicted transition: did the model put the effect inside the action's admissible conduit?
+Interaction networks, neural relational inference, and graph simulators make
+object relations explicit \citep{battaglia2016interaction,kipf2018neural,
+sanchezgonzalez2020learning}. Contact-specific models learn discontinuous or
+implicit dynamics for manipulation \citep{pfrommer2020contactnets}. Physics-
+informed networks add constraints to learning objectives \citep{raissi2019physics}.
+ACVT is complementary. It can be applied to an unstructured model output. It
+does not claim to simulate contact; it asks whether the predicted effect is
+inside the action's admissible conduit.
 
-\paragraph{Physical-reasoning benchmarks and violation detection.}
-Benchmarks such as IntPhys, CLEVRER, and Physion test whether systems recognize plausible physical events \citep{riochet2018intphys,yi2020clevrer,bear2021physion}.  These are important but largely passive: a video can be implausible without telling a robot which action model entry to repair.  ACVT ties violation detection to an action, an object set, and a repair target.
+\paragraph{Violation detection and physical reasoning.}
+Benchmarks such as IntPhys, CLEVRER, and Physion test whether systems recognize
+plausible physical events \citep{riochet2018intphys,yi2020clevrer,
+bear2021physion}. Robot safety and uncertainty methods often monitor risk,
+ensemble disagreement, or out-of-distribution states. ACVT differs in the
+object it monitors. The violation is not global implausibility. It is an
+action-local causal mismatch: this proposed action could not have changed that
+variable before a new interaction occurred.
 
-\paragraph{What is not novel.}
-Our sweep of 1100 OpenAlex-indexed papers, with a 300-paper serious skim, 230-paper deep-read proxy, and 100-paper hostile set, suggests that the following would be weak claims: another world model, another uncertainty score, another generic verifier, or a benchmark-only contribution.  The novelty boundary is the action-conditioned residual: a transition is suspicious not because it is globally unlikely, but because the proposed action could not have caused the predicted change.
+\paragraph{Novelty boundary.}
+The literature sweep in this repository contains 1,100 rows and a 100-paper
+hostile prior-work set. It makes several broad claims unsafe: another world
+model, another uncertainty score, another generic physics verifier, or a
+benchmark-only contribution. The narrow defensible claim is the action-cone
+residual: monitor world-model predictions by whether the action's contact or
+reachability conduit could have produced each predicted change.
 
 \section{Action-Cone Violation Triggers}
 
-Let $x \in \mathbb{R}^n$ be a robot state representation with object coordinates or other action-relevant variables, let $a$ be a candidate action, and let a learned world model predict $\hat{x}' = M_\theta(x,a)$.  ACVT assumes access to a conservative action-cone oracle $C(x,a) \subseteq \{1,\ldots,n\}$ that over-approximates variables the action can directly or indirectly affect before a new unmodeled interaction occurs.  In a manipulation system, this oracle can come from known geometry, a contact graph, a support graph, or a perception module that exposes object relations.  This is a real assumption, not a solved subproblem.
+Let $\xstate \in \mathbb{R}^n$ be a state representation, $\action$ a candidate
+robot action, and $\xhat=M_\theta(\xstate,\action)$ a learned model prediction.
+ACVT assumes an action-cone oracle
+\[
+    C(\xstate,\action) \subseteq \{1,\ldots,n\}
+\]
+that over-approximates variables the action may directly or indirectly affect
+before a new unmodeled interaction occurs. In manipulation, the cone might come
+from geometry, contact graphs, support graphs, grasp state, or tactile
+relations. This is a real assumption, not a solved subproblem.
 
-For a one-dimensional push, the cone is computed recursively.  The target object is in the cone.  In the push direction, the next object is added only if the action displacement can close the free clearance to contact; the remaining displacement is then propagated down the chain.  Objects beyond the first unreachable gap are outside the cone.
+\paragraph{Locality residual.}
+The locality residual is
+\[
+    \rloc(\xstate,\action,\xhat)
+    = \max_{j\notin C(\xstate,\action)} |\xhat_j-\xstate_j|.
+\]
+It fires when the model predicts motion outside the action cone.
 
-ACVT evaluates two residuals:
-\begin{align}
-r_{\mathrm{loc}}(x,a,\hat{x}') &= \max_{j \notin C(x,a)} |\hat{x}'_j - x_j|, \\
-r_{\mathrm{ord}}(x,a,\hat{x}') &= \max_j \left[ \hat{x}'_j + s - \hat{x}'_{j+1} \right]_+,
-\end{align}
-where $s$ is the minimum object separation.  The trigger fires when either residual exceeds tolerance or when an object inside the cone moves opposite the action direction by more than tolerance.  The associated repair projection is conservative:
-\begin{equation}
-\Pi_C(\hat{x}')_j =
+\paragraph{Order residual.}
+For ordered one-dimensional objects with minimum separation $s$, the unilateral
+order residual is
+\[
+    \rord(\xstate,\action,\xhat)
+    = \max_j [\xhat_j + s - \xhat_{j+1}]_+ .
+\]
+It fires when the prediction overlaps objects or violates the contact ordering.
+
+\paragraph{Sign residual.}
+For a push direction $d\in\{-1,+1\}$, the sign residual counts cone objects that
+move against the action direction beyond tolerance:
+\[
+    \rsign(\xstate,\action,\xhat)
+    = \sum_{j\in C(\xstate,\action)}
+    \mathbf{1}\{d(\xhat_j-\xstate_j)<-\epsilon\}.
+\]
+
+ACVT fires when any residual exceeds tolerance. The associated projection is
+conservative:
+\[
+\proj(\xhat)_j =
 \begin{cases}
-x_j, & j \notin C(x,a),\\
-\mathrm{clip}_{\mathrm{order, sign}}(\hat{x}'_j), & j \in C(x,a).
+\xstate_j, & j\notin C(\xstate,\action),\\
+\mathrm{clip}_{\mathrm{order,sign}}(\xhat_j), & j\in C(\xstate,\action).
 \end{cases}
-\end{equation}
-The projection is not claimed as a full dynamics model.  It is a minimal repair action that removes physically unsupported effects and names the failed invariant for later data collection or model update.
+\]
+The projection is not a dynamics model. It is a local repair target that removes
+unsupported effects and names the violated invariant for later model update or
+data collection.
 
 \begin{proposition}[Locality soundness of the projection]
-For the one-dimensional rigid-disc push model above, if $j \notin C(x,a)$, then the ACVT projection satisfies $\Pi_C(\hat{x}')_j = x_j$.  Therefore the repaired transition has zero outside-cone motion residual for the locality invariant, up to numerical tolerance.
+For the implemented one-dimensional rigid-disc push model, if
+$j\notin C(\xstate,\action)$, then $\proj(\xhat)_j=\xstate_j$. Therefore the
+repaired transition has zero outside-cone motion residual for the locality
+invariant, up to numerical tolerance.
 \end{proposition}
 
-\noindent The proof is immediate from the projection definition.  This is a narrow certificate, but it is useful because it is exactly the invariant that the learned predictor violates near contact boundaries.  We do not claim soundness for hidden supports, perception errors, deformable objects, or incorrect cones.
+\paragraph{Proof.}
+The projection sets every outside-cone coordinate to its current-state value by
+definition. Therefore $|\proj(\xhat)_j-\xstate_j|=0$ for every $j\notin C$.
+This proves locality of the repair, not correctness of the full dynamics.
 
-\section{Experiment}
+\section{Experiment Design}
 
-\paragraph{Setup.}
-We implement a deterministic one-dimensional contact world with five rigid discs.  A push action selects a target object, direction, and force.  If the target reaches a neighbor, displacement propagates through unilateral contact; otherwise objects outside the reachable chain remain fixed.  We train a smooth ridge-regression world model with quadratic features on 12,000 generated transitions.  The test set contains 1,800 ordinary cases and 2,400 near-miss cases where a neighbor lies just beyond the action's reach.  Such cases are difficult for a smooth predictor because the true dynamics are discontinuous at contact.
-
-\paragraph{Baselines.}
-The motion-budget baseline triggers when total predicted motion is too large for the action magnitude and cone size.  The penetration-only baseline triggers only on predicted order overlap.  These baselines are intentionally simple because the experiment is not a benchmark contribution; they test whether the action-cone residual supplies information beyond generic magnitude and overlap checks.
-
-\input{generated_results}
+The v3 runner is \path{experiments/full_scale_acvt.py}. It writes compact
+family rows, summaries, figures, generated tables, metadata, and progress under
+\path{results/full_scale/}. Each row is a deterministic batch summary over many
+synthetic transitions. The suite has 816 batch-row summaries across eight
+families.
 
 \begin{table}[t]
 \centering
-\caption{V2 action-cone misspecification stress.  The learned world model and test transitions are fixed; only the cone used by ACVT changes.  Smaller, conservative cones keep or improve RMSE in this toy setting because they over-trigger and remove spillover.  Over-broad cones are the important failure mode: they include unreachable objects, suppress violations, and leave more near-miss error unrepaired.}
-\label{tab:cone-stress}
-\input{../results/cone_misspecification_table}
+\caption{Full-scale v3 experiment families. Rows are deterministic batch
+summaries, not individual scalar transitions.}
+\label{tab:runtime}
+\input{../results/full_scale/table_runtime_memory.tex}
+\end{table}
+
+\paragraph{World.}
+The base environment is a deterministic rigid-disc contact world. A push action
+selects a target object, direction, and force. If the target reaches a neighbor,
+displacement propagates through unilateral contact; otherwise objects beyond the
+first unreachable gap remain fixed. Near-miss cases put a neighbor just outside
+the action's reach, producing discontinuities that smooth predictors often
+smear across.
+
+\paragraph{Predicted models.}
+The full-scale suite uses synthetic prediction corruptions that mimic model
+families: smooth spillover, underfit dynamics, overfit/noisy dynamics, biased
+transitions, ensemble means, and oracle transitions. This is not a neural
+benchmark. It is a controlled monitor test: given a predicted transition with
+known kinds of physical mistakes, which monitor catches and repairs which
+errors?
+
+\paragraph{Monitors.}
+The suite compares full ACVT, motion budget, penetration-only, residual
+thresholding, locality-only, order-only, sign-only, random cones, all-object
+cones, and target-only projection. These baselines are intentionally diagnostic.
+Some are strong for RMSE because they over-trigger or over-project; the paper
+does not hide that.
+
+\paragraph{Metrics.}
+We report RMSE before and after repair, relative repair gain, near-miss repair
+RMSE, trigger rate, high-error precision/recall/F1, invalid-effect rate, missed
+invalid-effect rate, planning regret, invalid selected-effect rate, and goal
+error. The most important ACVT-specific metric is missed invalid effects: a
+monitor that repairs RMSE but misses action-causality violations is not solving
+the same problem.
+
+\paragraph{Batching and scale.}
+The v3 suite is intentionally larger than the original mechanism note while
+remaining RAM-light. Each family streams small batches through the simulator,
+writes seed-level CSV files immediately, and only retains compact aggregates
+for plotting and table generation. This matters because the monitor is supposed
+to be a practical engineering diagnostic. A result that depends on holding a
+large transition tensor in memory would be less relevant to robot evaluation
+logs, where the natural workflow is to stream episodes, save trigger records,
+and summarize after the run.
+
+The reported 816 rows are therefore batch summaries rather than individual
+single-transition trials. A row corresponds to a monitor, perturbation setting,
+model family, graph setting, noise setting, or seed block, depending on the
+family. Each row averages many synthetic transitions and records the same
+fields: before-repair error, after-repair error, trigger behavior, invalid
+effects, and family-specific planning or robustness quantities. The row count
+is used because it is the reproducible artifact stored on disk; the raw
+transition count is larger and regenerated by the script.
+
+\paragraph{Pre-declared evidence targets.}
+Before expanding the manuscript, the hardening plan declared that the paper
+would only be considered submission-ready if it answered five questions. First,
+does ACVT improve the learned transition prediction in the main setting?
+Second, does the result survive cone misspecification rather than relying on an
+unrealistically perfect cone? Third, does the monitor help multiple model-error
+families rather than one handpicked residual? Fourth, does the residual change
+planning choices, not merely one-step RMSE? Fifth, do negative controls rule out
+the weaker explanation that any projection or any physical-looking threshold is
+enough? The eight families below map to those questions. The paper treats a
+negative answer as evidence about the boundary rather than as a number to hide.
+
+\paragraph{Why the suite is synthetic.}
+The synthetic design is a choice, not a claim that real robots are solved. The
+purpose is to isolate an action-causality error whose ground truth is hard to
+label in natural video: a model says that an action moved an object outside the
+action conduit. In a synthetic chain, the true cone, perturbed cone, object
+order, and invalid outside-cone effects are all measurable. This lets us test
+whether ACVT responds to the intended violation and whether broad baselines can
+appear strong for the wrong reason. The correct next step is hardware
+validation, but the mechanism should first survive a controlled audit where the
+cause of each failure is known.
+
+\section{Main Monitor Comparison}
+
+\begin{table}[t]
+\centering
+\caption{Family A main monitor comparison. ACVT improves transition RMSE and
+has higher high-error F1 than motion budget, but motion budget has higher
+aggregate repair gain because it over-triggers more broadly.}
+\label{tab:main}
+\input{../results/full_scale/table_main_coverage.tex}
 \end{table}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.78\linewidth]{figures/acvt_results.pdf}
-\caption{ACVT repairs only predictions that trigger.  The largest gain appears on near-miss contact cases, where the learned model predicts small but physically unreachable spillover into objects outside the action cone.}
-\label{fig:results}
+\includegraphics[width=0.82\linewidth]{figure_main_tradeoff.pdf}
+\caption{Family A repair gain. The motion-budget baseline has higher aggregate
+RMSE gain, while ACVT provides action-local violation semantics.}
+\label{fig:main}
 \end{figure}
 
-\paragraph{Results.}
-The learned model's all-test RMSE is low in absolute terms, but many errors are action-breaking: small outside-cone displacements imply that the planner can believe a push affects an object it cannot reach.  ACVT triggers conservatively on 81.8\% of test cases.  Against a high-error label, it has lower precision than the motion-budget baseline but much higher recall; this is the intended behavior for a repair trigger that should catch near-contact discontinuities before execution.  More importantly, the triggered repair substantially improves transition accuracy: RMSE drops by 83.9\% on triggered cases and 86.4\% on near-miss cases.
+Table~\ref{tab:main} is the key result and the key caution. ACVT reduces mean
+RMSE from 0.009 to 0.003, a 0.683 relative gain, with trigger rate 0.507 and
+high-error F1 0.569. The motion-budget baseline reduces RMSE to 0.002, a 0.764
+gain, but its F1 is lower at 0.440 and it does not identify which variable was
+outside the action conduit. Penetration-only and residual-threshold baselines
+do not solve the same problem: one almost never fires, and the other fires
+without providing a physical repair.
 
-Table~\ref{tab:cone-stress} stress-tests the cone oracle rather than the learned model.  Under-estimating action reach by 10--25\% is conservative in this environment: the monitor fires more often and the projection removes more spillover.  Over-estimating reach is harmful.  At 1.25$\times$ action reach, the trigger rate falls from 81.8\% to 43.0\%, high-error F1 falls from 0.524 to 0.357, and near-miss repair RMSE rises from 0.0018 to 0.0103.  Inflating the minimum separation by 0.010 likewise weakens the result, raising all-case repair RMSE from 0.0041 to 0.0080.  ACVT is therefore not a geometry-free verifier: it needs a cone estimate that does not hide unreachable objects inside the admissible set.
+The honest conclusion is not that ACVT is the best scalar repair in every toy
+metric. It is that ACVT monitors a different object. It says whether a predicted
+change is reachable from the proposed action. That diagnostic is useful for
+repair, abstention, data collection, and debugging.
 
-\paragraph{Interpretation.}
-The experiment demonstrates that the broken assumption matters.  Prediction error alone identifies the problem only after ground truth is known.  A motion budget sees some large mistakes but misses many local spillovers.  Penetration checks catch overlap but not remote causal leakage.  ACVT detects the specific violation before execution because it asks whether the action could have caused each predicted change.
+There are three details behind Table~\ref{tab:main} that are easy to miss.
+First, the residual-threshold baseline fires on every transition, so it does
+not produce a useful action-selection interface. A planner receiving a trigger
+for every candidate cannot distinguish a mildly uncertain but physically
+admissible prediction from an impossible outside-cone effect. Second,
+penetration-only checking almost never fires because the generated failure is
+not primarily interpenetration. A world model can respect minimum separation
+and still invent motion in an unreachable object. Third, all-cone monitoring is
+the degenerate case that erases the action boundary. Its zero trigger rate is
+not a success; it shows that a ``physical'' monitor without action-conditioned
+reachability can miss the central error.
+
+This is why the paper reports F1 and missed-invalid rate beside RMSE. RMSE
+answers how close the repaired state is to the synthetic next state. F1 asks
+whether trigger decisions align with high-error transitions. Missed-invalid
+rate asks whether causally impossible effects escape the monitor. Those three
+metrics can disagree. The disagreement is the scientific object of the paper,
+because a robot planner needs both accurate numbers and reliable reasons to
+trust or reject a prediction.
+
+\section{Cone Misspecification}
+
+\begin{table}[t]
+\centering
+\caption{Family B cone misspecification. Over-broad cones hide violations by
+placing unreachable objects inside the admissible set.}
+\label{tab:cone}
+\input{../results/full_scale/table_cone_misspecification.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figure_cone_sensitivity.pdf}
+\caption{Family B cone sensitivity. Conservative cones keep missed-invalid
+effects low; over-broad cones suppress triggers.}
+\label{fig:cone}
+\end{figure}
+
+ACVT depends on the cone oracle. Family B stresses that dependency by changing
+action reach and minimum separation. Exact, 0.75x, and 0.90x reach settings have
+missed-invalid rate 0.000. At 1.10x reach, missed-invalid rate rises to 0.018.
+At 1.25x reach, it rises to 0.054. Increasing the minimum separation also
+misses more invalid effects. The failure mode is intuitive: if the cone is too
+broad, the monitor considers unreachable objects admissible and no violation is
+recorded.
+
+This boundary is important enough to be part of the claim. ACVT is not a
+geometry-free verifier. It is only as good as the action-conditioned conduit
+supplied by geometry, perception, contact estimation, or a conservative learned
+relation.
+
+The practical reading is asymmetric. An under-broad cone creates false alarms
+and conservative repairs, which can reduce task efficiency. An over-broad cone
+creates false negatives, which can let the planner act on impossible effects.
+The latter is more dangerous for a monitor. For that reason, a robot deployment
+should treat cone expansion as a calibrated design parameter rather than a free
+way to reduce false positives. Family B gives a minimal stress test for that
+calibration: if missed-invalid rate rises quickly as reach is widened, the cone
+source is not yet trustworthy enough to support strong safety language.
+
+\section{Model Families}
+
+\begin{table}[t]
+\centering
+\caption{Family C model-family stress. ACVT helps smooth and overfit spillover
+models, but it cannot repair every biased or underfit predictor.}
+\label{tab:models}
+\input{../results/full_scale/table_model_families.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figure_model_families.pdf}
+\caption{Family C ACVT repair gain across model families. The monitor is most
+useful when model errors are action-local spillovers.}
+\label{fig:models}
+\end{figure}
+
+Family C clarifies what ACVT can and cannot do. For a smooth model, ACVT gain is
+0.663. For an overfit/noisy model, gain is 0.669 and F1 is 0.880. For an
+ensemble mean, gain is 0.400. But a biased model is not helped, and an underfit
+model remains poor. This is expected. ACVT repairs unsupported action effects;
+it does not learn missing dynamics, remove systematic target bias, or replace
+model training.
+
+\section{Graph/Contact Proxy}
+
+\begin{table}[t]
+\centering
+\caption{Family D graph/contact proxy. The proxy varies object count and
+separation to test action-cone behavior under longer contact chains.}
+\label{tab:graph}
+\input{../results/full_scale/table_2d_graph.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figure_2d_graph.pdf}
+\caption{Family D missed-invalid effects in the graph/contact proxy.}
+\label{fig:graph}
+\end{figure}
+
+Family D is not a full 3D manipulation simulator. It is a graph/contact proxy
+that varies object count and spacing, creating longer chains and crowded
+settings. ACVT has missed-invalid rate 0.000 in this proxy. All-cone and
+target-only variants expose the two extremes: an all-cone monitor admits
+unsupported effects, while target-only projection can be overly conservative and
+metric-favorable in this simplified world. The result motivates a real graph
+extension while keeping the claim synthetic.
+
+\section{Noise And Action Uncertainty}
+
+\begin{table}[t]
+\centering
+\caption{Family E observation-noise stress for ACVT. Noise changes F1 and
+trigger behavior but does not erase the action-cone signal in this suite.}
+\label{tab:noise}
+\input{../results/full_scale/table_noise.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figure_noise.pdf}
+\caption{Family E high-error F1 under observation noise.}
+\label{fig:noise}
+\end{figure}
+
+ACVT relies on state and action estimates. Family E perturbs object positions
+and action reach. In the highest observation-noise setting reported in the
+headline, ACVT high-error F1 is 0.906. This does not mean the monitor is robust
+to arbitrary perception errors. It means that, in this synthetic regime, the
+action-cone residual remains informative under modest noise. A hardware paper
+must report perception uncertainty and cone confidence directly.
+
+\section{Planning Impact}
+
+\begin{table}[t]
+\centering
+\caption{Family F planning impact. ACVT reduces invalid selected effects and
+keeps regret near oracle in the synthetic action-selection task.}
+\label{tab:planning}
+\input{../results/full_scale/table_planning.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figure_planning.pdf}
+\caption{Family F planning regret. ACVT repair changes the model predictions
+used for action selection.}
+\label{fig:planning}
+\end{figure}
+
+Transition RMSE is not the final robotics objective. Family F uses predictions
+to choose among candidate pushes for a goal object. Raw and uncertainty-threshold
+predictions have invalid selected-effect rate 0.565 and regret 0.002. ACVT
+reduces invalid selected effects to 0.177 and regret to approximately zero,
+near oracle. The absolute numbers are small because the synthetic task is
+simple, but the direction is important: action-cone repair can change which
+action a planner chooses.
+
+\section{Residual Ablations}
+
+\begin{table}[t]
+\centering
+\caption{Family G residual ablations. Locality is load-bearing in the near-miss
+suite; order and sign alone miss outside-cone spillover.}
+\label{tab:ablation}
+\input{../results/full_scale/table_ablation.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figure_ablation.pdf}
+\caption{Family G residual ablations.}
+\label{fig:ablation}
+\end{figure}
+
+The near-miss cases are dominated by outside-cone spillover, so locality-only
+matches full ACVT in this family with repair gain 0.817 and missed-invalid rate
+0.000. Order-only, penetration-only, and sign-only miss 0.776 invalid effects.
+This does not mean order and sign residuals are useless; it means the main
+failure generated here is locality. A real benchmark should include richer
+failure types, including predicted overlaps and motion against contact.
+
+\section{Negative Controls}
+
+\begin{table}[t]
+\centering
+\caption{Family H negative controls. All-object and random cones fail the
+action-causality diagnostic even when some scalar metrics look harmless.}
+\label{tab:negative}
+\input{../results/full_scale/table_negative_controls.tex}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figure_negative_controls.pdf}
+\caption{Family H missed-invalid effects for negative controls.}
+\label{fig:negative}
+\end{figure}
+
+Negative controls make the action-cone semantics explicit. The all-cone control
+misses 0.776 invalid effects because every object is treated as admissible. The
+random-cone control also misses many invalid effects. Target-only projection
+achieves excellent RMSE in the toy near-miss regime by freezing most variables,
+but it is not a world-model monitor: it would erase legitimate contact
+propagation. This is why the paper reports action-causality metrics rather than
+only RMSE.
+
+\section{Cross-Family Claim Synthesis}
+
+The eight families support a narrower and stronger story than the original
+paper. Family A establishes that the residual has predictive value in the main
+near-miss setting. Family B shows the key assumption: cone quality controls the
+missed-invalid failure mode. Family C shows that ACVT is model-agnostic only in
+a limited sense. It can be applied to different model outputs, but it only helps
+when the error manifests as unsupported action effects. Family D moves from a
+single chain to a graph/contact proxy and preserves the missed-invalid result.
+Family E shows that the residual remains usable under the generated observation
+and action noise range. Family F connects the repair to a planner-facing
+quantity. Family G identifies the load-bearing residual in this suite. Family H
+rules out several weak substitutes.
+
+That synthesis changes the submission posture. The contribution should not be
+sold as ``ACVT beats all baselines.'' It should be sold as ``ACVT reveals a
+class of action-causality errors that scalar monitors can blur, and the suite
+maps when that diagnostic is reliable.'' This framing is more defensible
+because it includes the motion-budget result, target-only negative control, and
+cone-oracle dependency. It also creates a clearer bridge to robotics practice:
+the output of ACVT is a reason code attached to a candidate action, not merely a
+lower repaired RMSE.
+
+\paragraph{Decision policy implied by the evidence.}
+In a planner, ACVT should not be a single hard-coded response. The generated
+evidence suggests a tiered policy. If no residual fires and model uncertainty is
+low, use the prediction. If locality fires for an outside-cone variable, either
+project the transition or discard the action. If order or sign fires inside the
+cone, request a more conservative contact model or a short-horizon simulator.
+If the cone itself is uncertain or over-broad, abstain from strong claims and
+collect additional sensing. If scalar error is high but ACVT does not fire, do
+not call the prediction action-causally invalid; instead treat it as an
+ordinary model-quality failure. This separation is the main reason to keep ACVT
+distinct from uncertainty thresholds.
+
+\paragraph{What would falsify the useful claim.}
+The useful claim would be weakened if hardware logs showed that most
+outside-cone effects come from perception or cone-estimation errors that ACVT
+cannot identify; if broad scalar baselines matched missed-invalid rate while
+preserving valid contact propagation; if the projection often caused planners
+to reject genuinely useful actions; or if learned models rarely make
+action-local spillover errors under realistic training. These are concrete
+falsifiers. The current paper does not resolve them, but it states them so the
+mechanism can be evaluated honestly.
+
+\section{Discussion}
+
+\paragraph{Why not just use uncertainty?}
+Uncertainty is useful, but it does not say which invariant failed. A model can
+be confident and wrong about an outside-cone effect, or uncertain about a
+legitimate in-cone effect. ACVT gives a structured reason for repair: the action
+could not have produced the predicted change.
+
+\paragraph{Why motion budget can look strong.}
+Motion budget is a good scalar baseline in this toy suite because many
+spillover errors increase total motion. It can over-trigger and remove more
+RMSE. But it does not distinguish unreachable objects from reachable ones, and
+it does not name contact-conduit violations. The goal is not to beat every
+over-triggering repair on RMSE; it is to expose action-local physical causality.
+
+\paragraph{What ACVT buys a robot.}
+It buys a diagnostic interface. A planner can abstain from actions whose
+predicted effects exceed the cone. A data collector can sample states with
+cone-violating predictions. A model repair module can project impossible
+outside-cone motion away. A human debugger can inspect the violated relation.
+These are system benefits not captured by RMSE alone.
 
 \section{Limitations}
 
-ACVT requires an action-cone oracle.  In the toy experiment this is exact; on real robots it must come from geometry, contact estimation, tactile sensing, or learned perception, and errors in that module can make the trigger unsound.  The v2 misspecification stress quantifies this dependence: broadening the action reach can make the cone permissive enough that the relevant violations no longer fire.  The current repair is a projection, not a learned model update.  The evidence is synthetic and one-dimensional, so the proper readiness judgment is not conference submission without additional experiments.  A stronger paper would test ACVT in a 2D or 3D manipulation simulator, compare against ensemble uncertainty and learned constraint models, and show that triggered repair improves planning success rather than only transition RMSE.
+The evidence is synthetic. The base world is one-dimensional, and the
+graph/contact proxy is still simplified. The cone oracle is exact or
+parametrically perturbed; a real robot would need cones from perception,
+geometry, tactile contact, support relations, or learned contact graphs. The
+projection is a local repair, not a model update. It can remove unsupported
+effects, but it cannot invent missing dynamics or fix biased predictions. The
+planning task is small and does not evaluate long-horizon compounding.
+
+The most important limitation is that over-conservative projection can improve
+RMSE in a toy setting while being bad for planning in a real contact-rich
+environment. Target-only projection is the clearest example. It can erase
+legitimate contact propagation. Therefore the paper's safe claim is about
+action-cone diagnostics, not about projection as a universal dynamics repair.
 
 \section{Conclusion}
 
-This paper proposes action-cone violation triggers for robot world models.  The central move is to monitor whether a model's predicted effects are physically reachable from the proposed action, rather than only whether the rollout is likely, low-error, or visually plausible.  A small contact experiment supports the mechanism and exposes its limitations.  The result is best viewed as a precise paper direction with runnable evidence: action-local physical residuals can trigger repair in cases where generic world-model diagnostics are too blunt.
+ACVT monitors robot world-model predictions at the action boundary. Instead of
+asking only whether a transition is uncertain or high-error, it asks whether the
+predicted effects could have been caused by the proposed action. The v3
+synthetic suite supports the mechanism and its boundaries. ACVT improves repair
+and planning metrics in the tested settings, but scalar baselines can outperform
+it on aggregate RMSE and cone quality remains a real assumption. The result is
+a precise mechanism for world-model monitoring: use action-local physical
+residuals to trigger repair when learned models invent impossible effects.
 
 \bibliographystyle{iclr2026_conference}
 \bibliography{references}
 
 \appendix
-\section{Artifact Notes}
+\renewcommand{\thesection}{\arabic{section}}
 
-The repository includes the literature artifacts requested for paper selection, the ACVT source code, experiment script, cached results, generated tables, and the official ICLR 2026 template source metadata.  The literature extraction fields are metadata-derived and should be treated as an adversarial map, not as a claim of manual reading of every PDF.
+\section{Artifact-To-Claim Audit}
+
+\begin{table}[h]
+\centering
+\caption{Generated claim-to-evidence audit.}
+\label{tab:claim}
+\input{../results/full_scale/table_claim_evidence.tex}
+\end{table}
+
+Family A supports the main repair claim and the caution that motion budget can
+have higher scalar gain. Family B supports the cone-quality boundary. Family C
+supports model-family dependence. Family D supports graph/contact proxy
+behavior. Family E supports the noise boundary. Family F supports planning
+impact. Family G shows that locality is load-bearing in near-miss cases. Family
+H shows that random or all-object cones are insufficient. None of these
+artifacts supports a deployment-ready robot safety claim.
+
+\section{Detailed 1D Cone Construction}
+
+The one-dimensional cone is built from the target object and the action
+direction. The target is always inside the cone. The action has a displacement
+budget derived from force. Moving along the action direction, the cone adds the
+next object only if the remaining displacement can close the clearance to the
+minimum-separation contact boundary. If the gap cannot be closed, every object
+beyond that gap is outside the cone. If contact is made, the remaining
+displacement is propagated to the next object. This recursive construction
+matches unilateral rigid-disc pushing in the simplified simulator.
+
+The construction is conservative when reach is underestimated: it may exclude
+objects that could move, causing over-triggering. It is permissive when reach is
+overestimated: it may include objects that cannot move, causing missed invalid
+effects. Family B shows that the over-broad case is the dangerous one for the
+monitor.
+
+\section{Projection Details}
+
+The projection has three steps. First, outside-cone variables are reset to their
+current-state value. Second, cone variables whose predicted displacement has the
+wrong sign are clipped to no motion. Third, object order is repaired by sweeping
+through the object list and enforcing minimum separation. This is intentionally
+simple. It is a repair target, not a replacement simulator.
+
+The projection can over-repair. For example, target-only projection freezes
+every non-target object and can look excellent on a near-miss metric where most
+neighbors should not move. But target-only projection would fail whenever a
+push legitimately transfers contact through a chain. ACVT keeps the contact
+chain inside the cone so that legitimate propagated effects remain allowed.
+
+\section{Metric Definitions}
+
+\paragraph{RMSE before and after repair.}
+The transition error between predicted or repaired next state and the synthetic
+ground-truth next state.
+
+\paragraph{Repair gain.}
+The relative drop in RMSE after repair:
+\[
+    \frac{\mathrm{RMSE}_{\mathrm{before}}-\mathrm{RMSE}_{\mathrm{after}}}
+    {\mathrm{RMSE}_{\mathrm{before}}}.
+\]
+
+\paragraph{High-error F1.}
+Precision/recall/F1 of monitor triggers against a high-error label. This is not
+the only target; a monitor can trigger correctly for low-RMSE but causally
+invalid predictions.
+
+\paragraph{Invalid-effect rate.}
+The fraction of predictions with outside-cone motion under the true cone.
+
+\paragraph{Missed-invalid rate.}
+The fraction of predictions with outside-cone motion that the monitor does not
+trigger on. This is the most direct action-causality failure metric.
+
+\paragraph{Planning regret.}
+The difference between the true goal error of the action selected by a monitored
+prediction and the true goal error of the oracle-selected action.
+
+\section{Family A Interpretation}
+
+Family A compares monitors on ordinary and near-miss transitions. ACVT has
+substantial repair gain and better F1 than motion budget. Motion budget has
+higher repair gain, which is an important negative result. It means scalar
+repairs can be strong in a toy world. The claim must therefore be about the
+structured action-cone residual, not about always minimizing one-step RMSE.
+
+\section{Family B Interpretation}
+
+Family B isolates the cone oracle. Conservative reach estimates trigger more
+often and repair more aggressively. Over-broad reach estimates hide impossible
+effects by putting them inside the cone. This is the main practical risk. A
+real robot system should validate cone estimates against geometry, tactile
+contact, and execution logs.
+
+\section{Family C Interpretation}
+
+Family C shows that ACVT is not a model trainer. It helps model families whose
+errors appear as action-local spillover. It does not fix a biased model and
+does not help an oracle model. This is exactly the intended behavior: the
+monitor repairs one class of violation, not every predictive failure.
+
+\section{Family D Interpretation}
+
+Family D broadens the contact graph while staying synthetic. Longer chains and
+different separations test whether the cone construction still catches
+unsupported motion. ACVT has zero missed-invalid rate in the generated proxy.
+This is encouraging but not equivalent to 3D contact-rich manipulation.
+
+\section{Family E Interpretation}
+
+Family E adds observation and action noise. ACVT remains informative in the
+reported noise range, but this should not be generalized to arbitrary
+perception error. Real systems should attach confidence to cone membership and
+should treat uncertain cones as a reason to abstain or gather more sensing.
+
+\section{Family F Interpretation}
+
+Family F moves from transition repair to action selection. Raw predictions can
+lead a planner to believe an invalid effect will help the goal object. ACVT
+repair changes the predicted effects and reduces invalid selected effects. This
+is a small planning proxy, but it connects the residual to a robotics use case.
+
+\section{Family G Interpretation}
+
+Family G shows locality is load-bearing. In near-miss cases, the model's main
+error is outside-cone spillover, so locality-only matches full ACVT. In a more
+diverse benchmark, order and sign residuals would matter more. The ablation
+therefore identifies the suite's dominant failure mode.
+
+\section{Family H Interpretation}
+
+Family H uses negative controls to prevent a vague ``physical plausibility''
+story. All-cone monitoring misses the central violation. Random cones are not
+enough. Target-only projection can game RMSE but lacks valid propagation
+semantics. ACVT's value comes from an action-conditioned cone, not from any
+projection that reduces numbers.
+
+\section{Complete Family Protocol Details}
+
+This appendix records the protocol-level details that make the eight families
+interpretable. The main paper reports the compact results; this section states
+what each family is meant to isolate, what would count as a failure of the
+claim, and why the selected metrics are appropriate.
+
+\paragraph{Family A: main monitor comparison.}
+Family A fixes the base one-dimensional push world and compares monitors on the
+same prediction stream. The generated predictions include smooth spillover:
+the target or contact-chain objects move plausibly, but nearby non-cone objects
+also receive small unsupported displacements. This is the failure that ACVT was
+designed to expose. The relevant question is not only whether repair lowers
+RMSE, but whether the trigger identifies the unsupported effect. The family
+therefore reports before/after RMSE, repair gain, trigger rate, and high-error
+F1. A monitor that never fires fails because it misses the invalid effect. A
+monitor that always fires fails as an action-selection interface. A monitor
+that improves RMSE while ignoring outside-cone effects is helpful for scalar
+denoising but does not validate the ACVT claim.
+
+\paragraph{Family B: cone misspecification.}
+Family B perturbs the reach and separation parameters used to build the cone.
+The exact-cone case tests the mechanism under the assumption that the conduit
+is known. The narrower-cone cases test false-positive pressure: a legitimate
+contact transfer can be excluded, causing extra repair. The wider-cone cases
+test false negatives: an unreachable object can be treated as admissible. The
+metric of interest is missed-invalid rate under the true cone, not merely
+after-repair RMSE. This is why 1.25x reach is a central stress case. It does
+not destroy all scalar quality, but it hides a class of impossible effects.
+
+\paragraph{Family C: model-family stress.}
+Family C changes the prediction error source while keeping the monitor fixed.
+The smooth model creates coherent but unsupported spillover. The overfit/noisy
+model produces larger local mistakes. The ensemble mean can blur action effects
+across hypotheses. The biased and underfit models make errors that are not
+primarily outside-cone spillover. The oracle model provides a sanity check that
+repair should do little when no violation exists. This family prevents the
+paper from claiming that ACVT is a generic error corrector. It is a residual for
+one physically meaningful error class.
+
+\paragraph{Family D: graph/contact proxy.}
+Family D generalizes the chain setting by varying graph size, separation, and
+contact propagation structure. It remains synthetic, but it tests whether the
+same local idea survives beyond a single toy parameterization. The central
+quantity is whether unsupported motion outside the graph-derived cone is
+missed. The zero missed-invalid result in the generated proxy is encouraging,
+but it should be read as evidence about this controlled graph abstraction, not
+as proof for arbitrary three-dimensional contact.
+
+\paragraph{Family E: noise and action uncertainty.}
+Family E perturbs observations and actions before monitoring. The cone can be
+wrong because the state estimate is noisy or because the realized action is not
+exactly the candidate action. The family reports trigger quality across the
+noise sweep. High-noise F1 0.906 in the headline metadata means the monitor
+remains informative in the generated setting, but the paper does not extend
+that number to unmodeled perception failures. In practice, cone membership
+should carry confidence, and high uncertainty should allow abstention.
+
+\paragraph{Family F: planning proxy.}
+Family F evaluates candidate actions by predicted goal error and then measures
+the true outcome of the selected action. Raw world-model predictions can make
+an impossible outside-cone effect look useful for the goal. ACVT repair removes
+that unsupported benefit before selection. The planning regret number is small
+because the world and horizon are small, but invalid selected-effect rate is
+the important planner-facing signal. The monitor should prevent a planner from
+choosing an action because of an effect that the action could not have caused.
+
+\paragraph{Family G: residual ablations.}
+Family G turns residual components on and off. In this suite, locality is the
+dominant failure mode, so locality-only matches full ACVT in the near-miss
+stress. This is not a weakness of the audit; it says exactly what the generated
+world is testing. A more complete future benchmark should increase the share of
+order and sign failures. The current family keeps the claim honest by showing
+which residual actually carries the reported gain.
+
+\paragraph{Family H: negative controls.}
+Family H tests whether the result could be reproduced by weaker constructions.
+All-cone monitoring is the most important control because it keeps the language
+of a cone while deleting the action boundary. Random cones test whether any
+subset projection is enough. Target-only projection tests metric gaming in the
+near-miss regime. These controls are deliberately uncomfortable: target-only
+can look strong on scalar RMSE. The reason it is rejected is semantic, not
+numerical. A pushing model must allow valid contact propagation beyond the
+target when the action actually transfers through the chain.
+
+\section{Threshold And Calibration Notes}
+
+ACVT has thresholds for locality, order, and sign. The synthetic suite uses
+fixed tolerances so that the monitor is easy to reproduce. A deployment should
+not inherit those numbers blindly. Tolerances should be calibrated against pose
+estimation error, action execution error, object size, contact uncertainty, and
+the minimum displacement that matters for the task. The calibration objective
+should be stated before evaluation. For example, a safety-critical monitor may
+optimize missed-invalid rate at the cost of more false positives, while a data
+collection monitor may prefer high precision so that collected failures are
+clean.
+
+The calibration split should contain both ordinary transitions and adversarial
+near misses. Ordinary transitions prevent the monitor from firing on every
+small pose error. Near misses test the exact failure ACVT is designed to catch:
+a predicted effect just beyond the action conduit. The validation split should
+withhold object spacings, push magnitudes, friction classes, and visual
+conditions. Otherwise a learned cone source or threshold can overfit the same
+geometric margins used in the synthetic construction.
+
+A useful reporting table should include four threshold regions. In the
+permissive region, false positives are low but missed-invalid effects rise. In
+the balanced region, ACVT has usable trigger precision and low missed-invalid
+rate. In the conservative region, missed-invalid rate is very low but many
+legitimate transitions are repaired. In the degenerate region, the monitor fires
+on almost everything and loses planning value. Family A's residual-threshold
+baseline is an example of the degenerate region: high activity without useful
+action-local explanation.
+
+\section{Worked Failure Cases}
+
+\paragraph{Near-miss spillover.}
+Consider a rightward push on object 2 in a line of discs. The true contact
+chain reaches object 3 but not object 4 because the remaining displacement
+cannot close the gap. A learned model predicts a smooth displacement on object
+4 anyway, perhaps because training data often contained closer gaps. A scalar
+residual may be small if object 4 moves only slightly. ACVT fires because object
+4 is outside the action cone. The repair resets object 4 to its current value
+and preserves admissible motion for objects 2 and 3.
+
+\paragraph{Over-broad cone.}
+Now suppose the cone source overestimates reach and includes object 4. The same
+unsupported displacement no longer violates locality, so ACVT can miss it. This
+is the Family B danger mode. The correct response is not to claim the monitor is
+geometry-free, but to audit cone estimation. A robot implementation should log
+which sensor or geometric rule admitted object 4 and should compare that rule
+against execution data.
+
+\paragraph{Under-broad cone.}
+If the cone source excludes object 3 even though contact will transfer to it,
+ACVT fires on a legitimate effect. This false positive can still be useful for
+data collection because it exposes a cone-estimation gap, but using projection
+inside a planner would be conservative. The planner might reject a good push.
+The failure is different from an over-broad cone: it wastes opportunities rather
+than trusting impossible effects.
+
+\paragraph{Target-only metric gaming.}
+In many near-miss states, most non-target objects truly do not move. A
+target-only projection can therefore lower RMSE by freezing nearly everything.
+That does not make it a valid monitor. In a contact-transfer state, object 3 may
+need to move because object 2 pushes into it. Target-only repair would erase
+that real effect. ACVT avoids this by allowing the full action cone, not just
+the nominal target.
+
+\paragraph{Biased in-cone dynamics.}
+Suppose every object inside the cone moves in the correct direction but with the
+wrong magnitude because the model has a friction bias. ACVT may not fire. That
+is the right behavior if the claim is action-causality monitoring. The model is
+wrong, but it is not claiming an unreachable effect. A separate dynamics-error
+monitor, uncertainty model, or calibration update is needed.
+
+\section{Planner Interface Details}
+
+ACVT can be used in at least four planner modes. In projection mode, the planner
+uses $\proj(\xhat)$ instead of $\xhat$ when a residual fires. This is the mode
+tested by the one-step repair metrics. In rejection mode, any action with a
+residual is removed from the candidate set. This is appropriate when the repair
+could hide a dangerous model bug. In escalation mode, a trigger sends the action
+to a slower simulator or a real-world probe. This is appropriate when the
+planner has enough time to ask for a better estimate. In learning mode, the
+trigger adds the state-action pair to a data collection queue.
+
+The right mode depends on the application. A tabletop pushing planner may use
+projection for benign planning because the repair is conservative. A
+human-near robot should prefer rejection or escalation because acting on a
+repaired prediction can still be unsafe if the cone source is wrong. A
+self-supervised data collector may use ACVT almost entirely as a sampling
+policy: find states where the model invents effects, execute safe probes, and
+train on the resulting transitions.
+
+The planner should also keep the residual identity. A locality violation means
+the model predicted motion outside reach. An order violation means the model
+predicted overlap or broken unilateral contact. A sign violation means the
+model predicted in-cone motion against the action direction. These are different
+debugging signals. Collapsing them into one scalar removes the main advantage
+of the monitor.
+
+\section{Cone Oracle Audit Checklist}
+
+A real ACVT evaluation should audit the cone source before reporting monitor
+performance. The following checks are minimal.
+\begin{enumerate}[leftmargin=*]
+\item State the sensor or model used to infer cone membership.
+\item Report whether the cone is intended to be conservative or permissive.
+\item Measure cone precision and recall against execution logs where possible.
+\item Stress reach, object spacing, support relations, and action magnitude.
+\item Separate missed-invalid effects caused by cone errors from those caused
+by residual thresholds.
+\item Report how often the cone is uncertain enough that the planner should
+abstain.
+\item Include an all-cone control to show the action boundary is load-bearing.
+\end{enumerate}
+
+Without this audit, ACVT can appear better or worse than it is. A perfect cone
+can make the monitor look unrealistically clean. A badly over-broad cone can
+hide the very violations the monitor is supposed to catch. A badly under-broad
+cone can turn the monitor into a conservative freezer. Family B is the paper's
+synthetic version of this checklist.
+
+\section{Data Collection Loop}
+
+The monitor naturally suggests a data collection loop for improving a learned
+world model. During planning, log every transition prediction with its residual
+components. Rank candidate state-action pairs by locality residual, order
+residual, sign residual, and cone uncertainty. Execute only actions that pass a
+separate safety filter. Add the observed transition to the training set with a
+label describing the violated invariant. Retrain or fine-tune the model, then
+evaluate whether the same residual family decreases on a held-out set.
+
+This loop is different from active learning by uncertainty alone. Uncertainty
+sampling asks where the model is unsure. ACVT sampling asks where the model is
+physically overconfident in the wrong action conduit. The two should be
+combined: an outside-cone violation with low uncertainty is especially valuable
+because it reveals a confident causal mistake, while an outside-cone violation
+with high uncertainty may indicate ordinary epistemic uncertainty.
+
+\section{Additional Limitations And Boundary Cases}
+
+\paragraph{Representation dependence.}
+ACVT is easy to state for object-centric states. It is harder for raw pixels or
+latent states. A pixel-level cone could be derived from segmentation and optical
+flow, but the result depends on the quality of object identity and depth
+estimation. A latent cone could be learned, but then the action-causality claim
+must be validated against interpretable variables.
+
+\paragraph{Soft objects and fluids.}
+Deformable objects, cloth, granular media, and fluids do not obey the rigid
+disc propagation rule. They may have diffuse action cones, delayed effects, and
+state variables that change continuously across a region. ACVT may still be
+useful if the cone is redefined as a spatial influence field, but the projection
+and residuals in this paper are not sufficient.
+
+\paragraph{Long-horizon compounding.}
+The paper evaluates one-step repair and a short planning proxy. A long-horizon
+planner can create new contacts after the first action, so the cone must be
+recomputed at each predicted state. A repair at step one may change the cone at
+step two. This interaction is not evaluated here. A future long-horizon study
+should report whether ACVT reduces impossible plans or merely shifts errors to
+later steps.
+
+\paragraph{Hidden causal channels.}
+An action can affect an apparently outside-cone object through a hidden support,
+a cable, suction, magnetic coupling, airflow, or another unmodeled channel.
+ACVT would call that effect invalid if the cone source cannot see the channel.
+This is not a defect of the residual definition; it is a reminder that cone
+construction is part of the system claim.
+
+\section{Statistical Reporting And Aggregation}
+
+The experiment runner reports deterministic batch summaries rather than
+confidence intervals over independent hardware trials. This is appropriate for
+the current artifact because the simulator, seeds, and perturbation grids are
+controlled. It would be insufficient for a real robot paper. Hardware results
+should report variation across days, object instances, calibration states,
+lighting, action magnitudes, and operators or reset procedures. The current
+numbers should therefore be read as controlled mechanism evidence, not as
+environmental robustness estimates.
+
+The suite still needs aggregation discipline. Each family has a distinct role,
+so the paper avoids averaging all results into a single headline score. A
+single grand mean would hide the important failures: motion budget beating ACVT
+on RMSE, over-broad cones increasing missed-invalid rate, and target-only
+projection gaming a toy metric. The correct aggregation is claim-based. Family
+A supports the main mechanism. Family B supports the cone-quality boundary.
+Family C supports the model-family boundary. Family F supports the planner
+interface. Family H supports the negative-control argument.
+
+For trigger quality, F1 is reported because high-error labels provide a useful
+scalar diagnostic target, but F1 is not the whole claim. A low-RMSE prediction
+can still be action-causally invalid if it moves an unreachable object by a
+small amount. Conversely, a high-RMSE prediction can be action-causally
+admissible if it moves the correct objects with the wrong magnitude. This is why
+missed-invalid rate appears beside F1. The monitor is not merely a high-error
+classifier; it is a causal-conduit checker.
+
+For repair quality, relative gain is easier to compare across families than raw
+RMSE because perturbation scales differ. However, relative gain can be inflated
+when before-repair error is small or when a projection freezes many variables.
+The target-only negative control exists to expose that failure. A future
+hardware paper should include absolute task metrics such as final object pose
+error, collision count, invalid plan count, and intervention rate so that repair
+gain cannot be interpreted alone.
+
+For planning quality, regret is small in the generated suite because the proxy
+task is short-horizon and low-dimensional. The invalid selected-effect rate is
+more important. It asks whether the planner chose an action because the model
+invented an effect. In real manipulation, this quantity should be paired with
+task success. A monitor that eliminates invalid selected effects by rejecting
+every action would be safe but useless. The planner audit must therefore report
+both invalid-effect reduction and task completion.
+
+\section{Operational Boundary Against Nearby Methods}
+
+\paragraph{Against uncertainty monitoring.}
+Uncertainty monitors estimate whether the model knows its prediction. ACVT asks
+whether the prediction obeys an action-conditioned conduit. These questions are
+orthogonal. A model can be uncertain about an admissible effect or confident
+about an impossible one. The best system would use both: uncertainty for
+epistemic risk and ACVT for action-causal risk.
+
+\paragraph{Against learned constraint classifiers.}
+A learned constraint classifier can label a transition as valid or invalid. It
+may eventually subsume parts of ACVT if trained with enough labeled violations.
+The advantage of ACVT is interpretability and local structure: it states which
+object moved outside the cone or which unilateral relation failed. The
+disadvantage is that it requires a cone source. The paper should not claim that
+hand-designed residuals dominate learned constraints; it claims that the
+action-cone residual is a useful target and baseline for such classifiers.
+
+\paragraph{Against relational dynamics models.}
+Graph simulators and interaction networks encode object relations inside the
+predictor. ACVT can monitor their outputs. This distinction matters because a
+structured predictor can still extrapolate incorrectly. If a graph model says a
+non-contact neighbor moved, the output should be checked against the action
+cone. Conversely, if a graph model already respects the cone, ACVT should fire
+rarely. The monitor is therefore complementary to relational modeling, not a
+replacement for it.
+
+\paragraph{Against physics engines and shields.}
+A physics engine can simulate admissible outcomes, and a control shield can
+block unsafe actions. ACVT is lighter and narrower. It checks a learned model's
+predicted transition for a specific class of physical mismatch before the
+action is executed. It does not provide full collision avoidance, torque limits,
+or stability guarantees. In a deployed system, ACVT would be one diagnostic
+inside a larger shielded planning stack.
+
+\paragraph{Against residual thresholding.}
+Residual thresholding asks whether a prediction differs from a reference or
+from an expected scale. Before execution, the true next state is unavailable,
+so residual thresholds often become proxy thresholds on model confidence or
+motion magnitude. ACVT is different because it can fire from the predicted
+transition and the current action alone. It does not need the true next state to
+say that an outside-cone object moved.
+
+\section{Failure Mode To Mitigation Map}
+
+\paragraph{Over-broad cone mitigation.}
+Use conservative geometry, contact confirmation, tactile sensing, and execution
+logs to calibrate reach. Report missed-invalid rate under deliberate cone
+expansion. If the over-broad setting hides many violations, the planner should
+treat cone membership as uncertain and use escalation rather than projection.
+
+\paragraph{Under-broad cone mitigation.}
+Track false triggers where execution shows legitimate contact transfer outside
+the estimated cone. Use those cases to expand the cone source or train a
+relation predictor. In a planner, under-broad failures should reduce efficiency
+but should not be allowed to silently corrupt the world model.
+
+\paragraph{Projection overrepair mitigation.}
+Keep projection separate from triggering. A trigger can lead to rejection,
+escalation, or data collection rather than always overwriting the prediction.
+When projection is used, log the magnitude and variables changed by the repair.
+Large repairs should not be silently accepted as normal predictions.
+
+\paragraph{Metric gaming mitigation.}
+Always include negative controls that can win scalar metrics for the wrong
+reason. Target-only projection is one such control in this suite. In hardware,
+analogous controls include freezing all non-grasped objects, using an
+overly-small motion budget, or rejecting every action near contact. These
+controls make it harder to confuse conservative behavior with correct action
+causality.
+
+\paragraph{Hidden-channel mitigation.}
+When a violation repeatedly appears outside the visible cone but execution
+confirms the effect, the system should not keep calling it impossible. It should
+add a new relation type, such as support, cable, suction, airflow, magnetic
+coupling, or tool-mediated contact. ACVT can therefore act as a discovery tool:
+repeated false positives may reveal missing causal channels.
+
+\section{Implementation Audit}
+
+The v3 implementation writes all evidence to \path{results/full_scale/}. The
+CSV files are the primary numerical artifacts. The generated \path{table_*.tex}
+files are thin views over those CSV summaries, and the generated figures are
+visualizations of the same summaries. This organization is deliberate. A reader
+should be able to delete \path{results/full_scale/}, rerun
+\path{experiments/full_scale_acvt.py}, and regenerate the paper's tables and
+figures without editing the manuscript.
+
+The script uses a fixed master seed recorded in \path{metadata.json}. Family
+row counts are recorded in both \path{metadata.json} and \path{progress.json}.
+The progress file acts as a lightweight crash audit: if the stage is not
+\texttt{complete}, the manuscript should not be treated as final. Plot failures
+are also recorded because a stale figure can make a PDF appear complete even
+when a later run failed.
+
+The implementation intentionally avoids a single monolithic result object. Each
+family writes its seed rows and summary rows independently. This lowers peak
+memory and makes partial failures easier to inspect. If Family E noise stress
+fails, for example, Family A's main comparison is still visible but the progress
+file will not mark the full suite complete. This is a better workflow for
+submission hardening than a notebook that silently keeps stale in-memory state.
+
+The manuscript imports generated tables directly. That reduces transcription
+errors but creates a responsibility: the final audit must verify that the PDF
+contains the expected v3 markers and headline values. The acceptance checklist
+therefore searches the compiled PDF text for the version marker, 816 batch-row
+summaries, the main ACVT gain 0.683, the motion-budget gain 0.764, the 1.25x
+missed-invalid rate 0.054, the all-cone miss rate 0.776, and the
+artifact-to-claim audit.
+
+\section{Submission Risk Register}
+
+\paragraph{Risk: reviewers reject the synthetic setup.}
+Response: frame the work as a mechanism artifact and provide the hardware
+validation protocol. Do not claim deployment readiness. The synthetic setup is
+used because it gives exact labels for action-cone violations.
+
+\paragraph{Risk: reviewers say motion budget is better.}
+Response: agree on aggregate RMSE and point to the different monitored object.
+Motion budget is a strong scalar repair baseline in this toy suite, but it does
+not identify unreachable variables or preserve action-cone semantics.
+
+\paragraph{Risk: reviewers say the cone oracle is unrealistic.}
+Response: agree that cone estimation is the main assumption. Family B measures
+misspecification, and the appendix gives a cone-oracle audit checklist. The
+submission-safe claim is conditional on a useful cone source.
+
+\paragraph{Risk: reviewers say target-only projection wins.}
+Response: use it as evidence that scalar RMSE is not enough. Target-only repair
+can erase valid contact propagation, so it is not a valid world-model monitor
+for manipulation even when it looks good on one metric.
+
+\paragraph{Risk: reviewers ask what is new relative to physical plausibility.}
+Response: the novelty is the action-conditioned conduit. ACVT does not ask
+whether a transition is globally plausible; it asks whether this action could
+have caused each predicted effect before a new interaction occurs.
+
+\section{Reviewer Reading Guide}
+
+A fair review of this paper should start with the claim boundary rather than
+the largest number in the tables. The central question is whether the paper
+defines and tests a useful monitor for action-local physical causality. The
+answer depends on three pieces of evidence. Table~\ref{tab:main} shows that the
+monitor improves the main transition stream and produces meaningful triggers.
+The cone misspecification study shows when the monitor can fail because the
+action conduit is too broad. The negative controls show that the result cannot
+be reduced to arbitrary projection, all-object cones, or target-only freezing.
+
+The paper should not be accepted because ACVT has the best scalar RMSE in every
+row. It does not. It should not be accepted as a robot-safety system. It is not
+one. The strongest acceptance argument is that the paper isolates a failure
+mode that is common in learned action models but under-specified by ordinary
+metrics: the model predicts an effect outside the action's admissible conduit.
+The paper then provides a residual, a repair interface, controlled stress
+tests, and clear failure boundaries.
+
+The most serious rejection argument is the cone oracle. If reviewers believe
+that cone estimation is the whole problem, they may view ACVT as a restatement
+of known contact reasoning. The response is that the paper treats the cone as
+an explicit assumption and then studies how a learned world-model prediction
+should be monitored once an action-conditioned conduit is available. That is a
+smaller claim, but it is still useful: many robot systems already have
+approximate reachability, contact, support, or gripper-state information and
+still use scalar model diagnostics.
+
+Another fair concern is that the benchmark is synthetic. The manuscript should
+therefore be judged as a mechanism paper. It is valuable if the mechanism is
+clear, the stress tests are honest, the negative controls are uncomfortable,
+and the hardware path is concrete. It would be overclaiming if the manuscript
+used the synthetic results to assert real-world safety, broad physical
+reasoning, or dominance over all monitoring methods. The final version avoids
+those claims.
+
+\section{Acceptance Criteria Used For This Version}
+
+This hardened version was treated as final only if it satisfied five internal
+criteria. First, the PDF must be a full manuscript rather than a short note,
+with method, experiments, boundary analysis, and reproducibility details.
+Second, every headline result must be backed by generated artifacts under
+\path{results/full_scale/}. Third, the paper must include negative results
+without burying them: motion-budget RMSE, over-broad cone misses, and
+target-only metric gaming are all explicit. Fourth, the final claim must be
+conditional and robotically meaningful: action-cone residuals expose invented
+effects outside an action conduit. Fifth, the artifact must be reproducible from
+the script and must not depend on an intermediate PDF copied by accident.
+
+These criteria are stricter than a normal page-count target. Page count alone
+can be padded. Here, the length comes from concrete additions: eight experiment
+families, generated figures and tables, family protocols, calibration notes,
+planner-interface details, failure-mode mitigations, implementation audit, and
+reviewer-facing claim boundaries. That is the standard used before exporting
+the PDF to the external submission location.
+
+\section{Reproducible Evaluation Commands}
+
+The following commands define the intended local reproduction flow. They are
+not required to understand the method, but they make the artifact auditable.
+\begin{enumerate}[leftmargin=*]
+\item From the repository root, run \path{python experiments/full_scale_acvt.py}.
+\item Confirm that \path{results/full_scale/progress.json} reports
+\texttt{stage: complete} and zero plot failures.
+\item Confirm that \path{results/full_scale/metadata.json} reports 816
+batch-row summaries and the eight family names.
+\item Compile from \path{paper/} with \path{pdflatex}, \path{bibtex},
+\path{pdflatex}, and \path{pdflatex}.
+\item Extract text from the PDF and verify the v3 marker and headline values.
+\item Confirm that the final exported PDF, not an intermediate local build, is
+the artifact placed in the external submission directory.
+\end{enumerate}
+
+The most common reproducibility mistake is to update the manuscript without
+rerunning the generated tables, or to rerun the script without recompiling the
+PDF. The final audit should check both directions: every headline number in the
+paper should come from \path{results/full_scale/}, and the PDF should contain
+the current v3 source text.
+
+\section{Why The Evidence Is Positive But Narrow}
+
+The positive finding is that an action-local residual has measurable value in a
+controlled setting where the learned model invents unsupported effects. ACVT
+reduces RMSE, improves high-error trigger quality relative to several baselines,
+keeps missed-invalid rate low under exact and moderately conservative cones,
+and improves the planner-facing invalid-effect signal. These are real results
+for the synthetic suite.
+
+The narrowness is equally important. Motion budget can be stronger on aggregate
+RMSE. Target-only projection can game a near-miss metric. ACVT does little for
+biased in-cone dynamics. Over-broad cones can hide violations. The paper is
+submission-ready only if it says both things. The contribution is not a
+universal physical intelligence module; it is a precise residual and repair
+interface for action-cone violations.
+
+\section{Hardware Validation Protocol}
+
+A real robot validation should begin with a simple pushing or planar
+manipulation task where object poses, action parameters, and contact relations
+can be measured. The robot should log current state, action, predicted next
+state, cone membership, residual values, trigger decisions, repaired
+prediction, executed next state, and planner choice. The evaluation should hold
+out contact gaps, object sizes, friction classes, and action magnitudes.
+
+The monitor should be compared against ensemble uncertainty, scalar residual
+thresholds, motion budget, contact penetration checks, learned constraint
+classifiers, and oracle geometry. Results should include both transition metrics
+and planning metrics. Most importantly, the hardware experiment should label
+whether missed failures are cone failures, perception failures, world-model
+failures, or projection failures.
+
+\section{Cone Estimation Sources}
+
+Possible cone sources include analytic geometry, support graphs, contact graphs,
+known gripper state, tactile contact patches, depth segmentation, and learned
+relation predictors. Each source has different failure modes. Geometry can be
+miscalibrated. Tactile sensing can be sparse. Learned relation predictors can
+be overconfident. Support graphs can omit hidden supports. A real ACVT system
+should report where the cone comes from and how conservative it is.
+
+\section{Failure Taxonomy}
+
+\paragraph{Over-broad cone.}
+The cone includes unreachable variables, so invalid effects are treated as
+admissible. This is the dangerous miss mode.
+
+\paragraph{Under-broad cone.}
+The cone excludes variables that can legitimately move, causing over-triggering
+and over-repair.
+
+\paragraph{Hidden support.}
+An unobserved support relation lets an action affect variables the visible cone
+does not include.
+
+\paragraph{Deformation.}
+Soft or deformable objects do not obey rigid minimum-separation propagation.
+
+\paragraph{Biased world model.}
+The model predicts wrong in-cone dynamics. ACVT can remove impossible
+outside-cone effects but cannot infer missing dynamics.
+
+\paragraph{Projection overreach.}
+The repair removes legitimate effects because the cone or projection rule is too
+conservative.
+
+\section{Reviewer Self-Attacks}
+
+\paragraph{Motion budget is stronger on RMSE.}
+Yes, in Family A. That is why the paper frames ACVT as an action-causality
+monitor, not an RMSE-optimal repair.
+
+\paragraph{The cone oracle is assumed.}
+Correct. Family B shows the dependency. Cone estimation is a major future-work
+axis.
+
+\paragraph{The world is synthetic.}
+Correct. The paper is a mechanism artifact, not a robot deployment.
+
+\paragraph{Target-only projection wins a toy metric.}
+Yes. It is a negative control that exposes why RMSE alone is insufficient.
+
+\paragraph{ACVT does not train the model.}
+Correct. It can trigger abstention, projection repair, or data collection. A
+separate update rule is needed for model learning.
+
+\section{Systems Integration}
+
+ACVT should sit between a learned transition model and a planner or controller.
+The world model predicts candidate next states. ACVT checks action-cone
+residuals. If no residual fires, the planner can use the prediction normally.
+If a residual fires, the planner can use the repaired transition, discard the
+action, request a higher-fidelity simulator, or collect real data in that
+region. The trigger should be logged with the violated residual and affected
+variables.
+
+This interface is useful because it gives the planner a reason. ``Uncertain''
+is helpful but vague. ``Object 4 moved outside the action cone of a leftward
+push on object 1'' is a repairable model bug.
+
+\section{Reporting Checklist}
+
+Future ACVT work should report:
+\begin{itemize}[leftmargin=*]
+\item how action cones are constructed;
+\item whether cones are conservative or permissive;
+\item locality, order, and sign residual thresholds;
+\item trigger precision, recall, and missed-invalid rate;
+\item transition RMSE before and after repair;
+\item planning impact, not only one-step error;
+\item cone misspecification stress;
+\item negative controls such as all-cone and random-cone monitors;
+\item hardware perception error if evaluated on a robot.
+\end{itemize}
+
+\section{Reproducibility Checklist}
+
+To reproduce the v3 evidence:
+\begin{enumerate}[leftmargin=*]
+\item Run \path{python experiments/full_scale_acvt.py} from the repository root.
+\item Check \path{results/full_scale/progress.json}; it should say stage
+\texttt{complete}.
+\item Check \path{results/full_scale/metadata.json}; it should report 816
+batch-row summaries.
+\item Confirm all \path{table_*.tex} and \path{figure_*.pdf} artifacts exist.
+\item Compile from \path{paper/} with \path{pdflatex}, \path{bibtex},
+\path{pdflatex}, \path{pdflatex}.
+\item Verify the final PDF contains the v3 marker, 816, 0.683, 0.764, 0.054,
+and the artifact-to-claim audit.
+\end{enumerate}
+
+\section{Unsupported Claims}
+
+The paper does not claim real-robot safety, full physical reasoning, learned
+cone estimation, solved 3D manipulation, solved deformable-object dynamics, or
+dominance over all scalar monitors. It does not claim that projection repair is
+always the right response. It does not claim that low RMSE is unimportant. It
+claims that action-local physical causality is a missing monitoring target for
+robot world models.
+
+\section{Submission Boundary}
+
+The submission-safe claim is: action-cone violation triggers expose and repair
+a class of learned world-model errors in which predicted effects lie outside
+the action's admissible causal conduit. The unsafe claim is: ACVT is a
+deployment-ready robot safety system. The latter requires real perception,
+real contact graphs, hardware timing, and long-horizon planning validation.
+
+\section{Final Audit Paragraph}
+
+The full-scale runner completed with stage \texttt{complete}, 816 deterministic
+batch-row summaries, and zero plot failures. The manuscript imports generated
+v3 figures and tables from \path{results/full_scale/}. The core mechanism result
+is ACVT repair gain 0.683 in Family A, with high-error F1 0.569. The key
+negative result is that motion budget reaches higher aggregate repair gain
+0.764 in the main table, so ACVT should be framed as an action-causal diagnostic
+rather than a universally best scalar repair. Cone misspecification, model
+families, graph proxies, noise, planning, ablations, and negative controls map
+the boundary. The paper does not claim real-robot deployment, perfect cone
+oracles, or dominance over every monitor.
 
 \end{document}

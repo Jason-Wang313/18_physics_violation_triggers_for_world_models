@@ -1,6 +1,6 @@
 # Submission Attack Log
 
-Updated: 2026-06-13 01:02:59 +01:00
+Updated: 2026-06-14
 
 ## V2 Attack Rounds
 
@@ -12,4 +12,17 @@ Updated: 2026-06-13 01:02:59 +01:00
 
 ## Terminal Assessment
 
-Recoverable issues for this paper were addressed within the existing synthetic scope. The remaining issues require new environments or hardware and are therefore honest-limit items for a workshop-only / strong-revise decision.
+Recoverable v2 issues were addressed within the original synthetic scope. The remaining issues motivated the v3 full-scale pass.
+
+## V3 Attack Rounds
+
+1. **Paper is too short / not submission-scale.** Expanded the manuscript to a 25-page final local PDF with methods, eight experiment families, appendices, calibration notes, implementation audit, and reviewer-facing boundaries.
+2. **Evidence is too narrow.** Added `experiments/full_scale_acvt.py` and reran eight families with 816 deterministic batch-row summaries.
+3. **Motion budget may be stronger.** Reported the negative result directly: motion budget gain 0.764 versus ACVT gain 0.683. Reframed the claim around action-causal diagnostics, F1, missed-invalid rate, and reason codes.
+4. **Cone oracle may hide the violation.** Added v3 cone misspecification and negative controls: 1.25x reach misses 0.054 invalid effects, all-cone misses 0.776.
+5. **Projection can game RMSE.** Added target-only projection as a negative control and explicitly rejected it as a valid manipulation monitor despite toy metric strength.
+6. **Reproducibility gap.** Generated `results/full_scale/metadata.json`, `progress.json`, family CSV summaries, figures, tables, and a PDF text audit for v3 markers and headline values.
+
+## V3 Terminal Assessment
+
+Submission-ready under the narrow synthetic mechanism claim. Not a real-robot safety claim; not a universal RMSE dominance claim; not geometry-free.
