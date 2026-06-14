@@ -1,0 +1,36 @@
+{
+  "master_seed": 18018,
+  "families": [
+    "main",
+    "cone",
+    "models",
+    "graph",
+    "noise",
+    "planning",
+    "ablation",
+    "negative_controls"
+  ],
+  "total_seed_rows": 816,
+  "seed_rows": {
+    "A": 120,
+    "B": 56,
+    "C": 144,
+    "D": 120,
+    "E": 240,
+    "F": 40,
+    "G": 48,
+    "H": 48
+  },
+  "headline": {
+    "acvt_gain": 0.6831508487713998,
+    "motion_gain": 0.7637871479194152,
+    "acvt_f1": 0.5687559558464612,
+    "reach125_miss": 0.05416666666666667,
+    "model_gain": 0.6625154188887807,
+    "graph_miss": 0.0,
+    "noise_f1": 0.9058707214700867,
+    "planning_regret": 0.0002838243677234124,
+    "locality_gain": 0.8169074476547635,
+    "all_cone_miss": 0.77625
+  }
+}

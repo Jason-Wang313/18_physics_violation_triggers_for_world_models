@@ -1,23 +1,25 @@
 # Submission Readiness Decision
 
-Decision: workshop-only / strong-revise.
+Decision: v3 synthetic mechanism submission-ready under a narrow claim.
 
-## Why Not Submit-Ready
+## Why This Is Now Submission-Ready Under The Narrow Claim
 
-- Evidence is synthetic and one-dimensional.
-- No real-robot, 2D, or 3D manipulation validation is included.
+- The manuscript is now a 25-page full-scale artifact, not a six-page note.
+- The v3 runner completed eight experiment families with 816 deterministic batch-row summaries.
+- The paper includes main comparison, cone misspecification, model-family stress, graph/contact proxy, noise/action uncertainty, planning proxy, residual ablations, and negative controls.
+- The strongest negative findings are explicit: motion budget has higher aggregate RMSE gain, target-only projection can game toy RMSE, and over-broad cones hide violations.
+- The final claim is limited to action-causal world-model diagnostics and conservative repair in a controlled synthetic suite.
+
+## Remaining Limits
+
+- Evidence is still synthetic and simplified.
+- No real-robot or high-fidelity 3D manipulation validation is included.
 - ACVT depends on a usable action-cone oracle.
-- The v2 stress shows that over-broad cones can suppress the relevant violations.
+- The paper should not claim deployment-ready robot safety or dominance over all scalar monitors.
 
-## Why Not Kill
-
-- The mechanism is precise and distinct from generic prediction error, uncertainty, or passive physical-plausibility checking.
-- The experiment is runnable and demonstrates a real failure mode for smooth learned dynamics at contact boundaries.
-- The v2 stress gives an honest, quantified failure boundary instead of hiding the strongest reviewer objection.
-
-## Required Next Work For Main-Track Strength
+## Required Next Work For A Stronger Robotics Claim
 
 - Add a 2D/3D manipulation simulator task with learned visual or object-state dynamics.
 - Compare against ensemble uncertainty and a learned constraint/contact baseline.
-- Evaluate whether triggered repair improves planning success, not only transition RMSE.
 - Stress perception/contact-graph errors rather than only scalar oracle parameters.
+- Evaluate long-horizon planning success and hardware execution, not only one-step repair and a short planning proxy.

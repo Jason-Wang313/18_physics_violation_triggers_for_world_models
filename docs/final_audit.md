@@ -31,14 +31,14 @@ Supported formal claim: in the toy 1D rigid contact model, if the trigger does n
 Unsupported formal claims: no general 3D manipulation safety proof, no full contact soundness theorem, no perception guarantee for contact geometry, and no proof that learned world models are calibrated.
 
 ## 8. Strongest Evidence
-- Runnable experiment: `python experiments\run_acvt_experiment.py`.
-- Train episodes: 12,000.
-- Test episodes: 4,200.
-- ACVT trigger rate: 0.818.
-- All-case RMSE drops from 0.01218 to 0.00413 after repair.
-- Triggered-case RMSE drops from 0.01262 to 0.00203 after repair.
-- High-error F1 is 0.524 for ACVT versus 0.467 for a motion-budget baseline and 0.109 for a penetration-only baseline.
-- V2 cone-oracle stress documents the geometry assumption: a 1.25x over-broad action reach lowers high-error F1 to 0.357 and raises near-miss repair RMSE to 0.01031.
+- Full-scale v3 runner: `python experiments\full_scale_acvt.py`.
+- V3 progress audit: `results/full_scale/progress.json` reports stage `complete`, zero plot failures, and family rows A-H = 120, 56, 144, 120, 240, 40, 48, 48.
+- V3 metadata audit: `results/full_scale/metadata.json` reports 816 deterministic batch-row summaries.
+- Main comparison: ACVT repair gain 0.683 and high-error F1 0.569.
+- Honest negative result: motion-budget repair gain is higher at 0.764, but F1 is lower at 0.440 and it does not give action-cone reason codes.
+- Cone misspecification: 1.25x over-broad cones miss 0.054 invalid effects.
+- Negative controls: all-object cones miss 0.776 invalid effects.
+- Additional families cover model-family stress, graph/contact proxy, noise/action uncertainty, planning proxy, and residual ablations.
 
 ## 9. Biggest Weaknesses
 - The experiment is synthetic and one-dimensional.
@@ -49,7 +49,7 @@ Unsupported formal claims: no general 3D manipulation safety proof, no full cont
 - The literature sweep is broad and adversarial, but mostly metadata/abstract based.
 
 ## 10. Paper-Readiness Judgment
-Workshop-only / strong-revise. The mechanism and novelty boundary are clear, the v2 stress gives an honest failure boundary, and the PDF/code artifacts are complete, but main-track strength would require a real-robot or higher-fidelity 3D manipulation study.
+V3 synthetic mechanism submission-ready under a narrow action-causality-monitoring claim. It is not a deployment or real-robot safety claim, but the paper now has a 25-page final manuscript, eight experiment families, negative controls, reproducibility details, and explicit failure boundaries.
 
 ## 11. Exact Downloads PDF Path
 `C:/Users/wangz/Downloads/18.pdf`
@@ -58,15 +58,19 @@ Workshop-only / strong-revise. The mechanism and novelty boundary are clear, the
 `https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models`
 
 ## 13. Desktop Copy Status
-Absent after v2 hardening cleanup. The canonical PDF is only `C:/Users/wangz/Downloads/18.pdf`.
+Absent after hardening cleanup. The canonical PDF target is only `C:/Users/wangz/Downloads/18.pdf`.
 
 ## Build and Validation Status
 - Official ICLR 2026 template source was fetched from `https://github.com/ICLR/Master-Template/raw/master/iclr2026.zip`.
+- Full-scale v3 experiment rerun completed from the current script.
 - Direct LaTeX build completed with `pdflatex`, `bibtex`, `pdflatex`, and `pdflatex`.
-- Final v2 PDF compiled successfully, was copied to `C:/Users/wangz/Downloads/18.pdf`, and is 186,172 bytes.
-- V2 validation verified the LaTeX log has no fatal errors, unresolved citations, or unresolved references.
-- PDF text extraction verified the visible `Submission-hardening version: v2` note and the cone-misspecification stress table.
-- Tracked `paper/main.pdf` was removed after the canonical Downloads copy was verified.
+- Final local v3 PDF compiled successfully at 25 pages and 403,595 bytes.
+- V3 validation verified the LaTeX log has no fatal errors, unresolved citations, unresolved references, missing files, or overfull boxes.
+- PDF text extraction verified the visible `Submission-hardening version: v3` note, 816 batch rows, 0.683, 0.764, 0.054, 0.776, the artifact-to-claim audit, and final audit text.
+- Downloads export verified at `C:/Users/wangz/Downloads/18.pdf`.
+- Final v3 PDF is 25 pages and 403,595 bytes.
+- Final v3 PDF SHA256 is `63F7F92A8FDE66E310233FACEB32E24983EC86179251148B5901AA3A1D7074A2`.
+- Local `paper/main.pdf` was removed after the canonical Downloads copy was verified.
 - Public GitHub publication was completed by parent recovery at `https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models`.
 - Recovery commit `9382d05f5f8fe421efeacec6796dd5ea0aad9d82` was pushed to `origin/main`.
-- Submission-hardening v2 is committed and pushed on `origin/main`.
+- Submission-hardening v3 docs, code, results, and manuscript updates are part of the v3 hardening pass.
