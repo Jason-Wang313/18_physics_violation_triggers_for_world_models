@@ -9,6 +9,7 @@ Decision: v3 synthetic mechanism submission-ready under a narrow claim.
 - The paper includes main comparison, cone misspecification, model-family stress, graph/contact proxy, noise/action uncertainty, planning proxy, residual ablations, and negative controls.
 - The strongest negative findings are explicit: motion budget has higher aggregate RMSE gain, target-only projection can game toy RMSE, and over-broad cones hide violations.
 - The final claim is limited to action-causal world-model diagnostics and conservative repair in a controlled synthetic suite.
+- The final PDF now explicitly matches the VLA-v4 boxed-link convention: green citation/URL boxes, red internal-reference boxes, no cyan boxes, and one-point borders.
 
 ## Remaining Limits
 

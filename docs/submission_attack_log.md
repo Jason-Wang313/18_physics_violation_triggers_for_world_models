@@ -1,6 +1,6 @@
 # Submission Attack Log
 
-Updated: 2026-06-14
+Updated: 2026-06-20
 
 ## V2 Attack Rounds
 
@@ -22,6 +22,7 @@ Recoverable v2 issues were addressed within the original synthetic scope. The re
 4. **Cone oracle may hide the violation.** Added v3 cone misspecification and negative controls: 1.25x reach misses 0.054 invalid effects, all-cone misses 0.776.
 5. **Projection can game RMSE.** Added target-only projection as a negative control and explicitly rejected it as a valid manipulation monitor despite toy metric strength.
 6. **Reproducibility gap.** Generated `results/full_scale/metadata.json`, `progress.json`, family CSV summaries, figures, tables, and a PDF text audit for v3 markers and headline values.
+7. **PDF link styling depends on implicit defaults.** Added explicit `hyperref` border colors, rebuilt the final PDF, and visually checked all affected link pages against the VLA-v4 role model.
 
 ## V3 Terminal Assessment
 

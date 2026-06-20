@@ -11,6 +11,10 @@
 - [x] Paper source is in `paper/main.tex`.
 - [x] Build instructions are in `README.md`.
 - [x] Canonical batch PDF path is `C:/Users/wangz/Downloads/18.pdf`.
+- [x] Final PDF page count: 25.
+- [x] Final PDF bytes: 403,595.
+- [x] Final PDF SHA256: `4CA675F2CBC3CFF86D9E235395063FFB65FB85F0DDBF85C60F94165A3830B7ED`.
+- [x] VLA-style boxed links: 40 annotations; pages `[(1, 8), (2, 29), (5, 2), (21, 1)]`; colors green = 37, red = 3, cyan = 0; all borders `(0, 0, 1)`.
 - [x] `paper/main.pdf` is removed from git tracking after the canonical PDF copy is verified.
 - [ ] External dependency pinning is minimal; the experiment assumes a local Python environment with NumPy and Matplotlib.
 

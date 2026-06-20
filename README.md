@@ -27,6 +27,15 @@ pdflatex -interaction=nonstopmode -halt-on-error main.tex
 The compiled paper is `paper/main.pdf`. The batch-required copy is
 `C:/Users/wangz/Downloads/18.pdf`.
 
+## Final PDF Verification
+
+- Path: `C:/Users/wangz/Downloads/18.pdf`
+- Pages: 25
+- Bytes: 403,595
+- SHA256: `4CA675F2CBC3CFF86D9E235395063FFB65FB85F0DDBF85C60F94165A3830B7ED`
+- VLA-style boxed links: 40 annotations on pages `[(1, 8), (2, 29), (5, 2), (21, 1)]`; colors green = 37, red = 3, cyan = 0; all borders `(0, 0, 1)`.
+- Visual render check: pages 1, 2, 5, and 21 show green citation/URL boxes and red internal-reference boxes; no cyan boxes appear.
+
 ## Main Artifacts
 
 - `docs/related_work_matrix.csv`: 1100-paper landscape matrix.

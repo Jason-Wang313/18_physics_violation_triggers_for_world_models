@@ -69,7 +69,9 @@ Absent after hardening cleanup. The canonical PDF target is only `C:/Users/wangz
 - PDF text extraction verified the visible `Submission-hardening version: v3` note, 816 batch rows, 0.683, 0.764, 0.054, 0.776, the artifact-to-claim audit, and final audit text.
 - Downloads export verified at `C:/Users/wangz/Downloads/18.pdf`.
 - Final v3 PDF is 25 pages and 403,595 bytes.
-- Final v3 PDF SHA256 is `63F7F92A8FDE66E310233FACEB32E24983EC86179251148B5901AA3A1D7074A2`.
+- Final v3 PDF SHA256 is `4CA675F2CBC3CFF86D9E235395063FFB65FB85F0DDBF85C60F94165A3830B7ED`.
+- VLA-style link markers: 40 link annotations; pages `[(1, 8), (2, 29), (5, 2), (21, 1)]`; colors green = 37, red = 3, cyan = 0; all borders `(0, 0, 1)`.
+- Visual link-page render check: pages 1, 2, 5, and 21 show green citation/URL boxes and red internal-reference boxes matching the visible VLA-v4 role model; no cyan boxes appear.
 - Local `paper/main.pdf` was removed after the canonical Downloads copy was verified.
 - Public GitHub publication was completed by parent recovery at `https://github.com/Jason-Wang313/18_physics_violation_triggers_for_world_models`.
 - Recovery commit `9382d05f5f8fe421efeacec6796dd5ea0aad9d82` was pushed to `origin/main`.
