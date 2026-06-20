@@ -20,3 +20,11 @@
 ## Plot Status
 
 - All planned full-scale figures were generated.
+
+## Final Artifact
+
+- PDF: `C:/Users/wangz/Downloads/18.pdf`
+- Pages: 25
+- Bytes: 403,595
+- SHA256: `4CA675F2CBC3CFF86D9E235395063FFB65FB85F0DDBF85C60F94165A3830B7ED`
+- VLA-style boxed links: 40 annotations; pages `[(1, 8), (2, 29), (5, 2), (21, 1)]`; colors green = 37, red = 3, cyan = 0; all borders `(0, 0, 1)`.
